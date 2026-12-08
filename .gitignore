@@ -1,0 +1,5 @@
+node_modules/
+static/contextgate-ui/node_modules/
+static/contextgate-ui/dist/
+.env
+*.log

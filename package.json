@@ -1,0 +1,17 @@
+{
+  "name": "contextgate",
+  "version": "1.0.0",
+  "description": "ContextGate — Fintech Release Intelligence, Blast-Radius & Audit Traceability Engine for Atlassian Forge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build:ui": "npm --prefix static/contextgate-ui run build",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^6.1.1",
+    "@forge/kvs": "^1.0.3",
+    "@forge/resolver": "^1.7.0"
+  }
+}

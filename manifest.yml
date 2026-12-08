@@ -1,0 +1,94 @@
+modules:
+  jira:projectPage:
+    - key: contextgate-project-page
+      resource: main-ui
+      resolver:
+        function: resolver
+      title: ContextGate
+      layout: blank
+  jira:issuePanel:
+    - key: contextgate-issue-panel
+      resource: main-ui
+      resolver:
+        function: resolver
+      viewportSize: large
+      title: ContextGate Release Check
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  rovo:mcp:
+    - key: contextgate-mcp-server
+      name: ContextGate Release MCP
+      tools:
+        - analyze-release-blast-radius
+        - check-confluence-spec-drift
+        - generate-audit-dossier
+  action:
+    - key: analyze-release-blast-radius
+      name: Analyze Release Blast Radius
+      function: mcpBlastRadiusFn
+      actionVerb: GET
+      description: Returns deterministic release confidence (0-100), open blockers, and blast radius.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: Jira issue key (e.g. PAY-1042).
+    - key: check-confluence-spec-drift
+      name: Check Confluence Spec Drift
+      function: mcpSpecDriftFn
+      actionVerb: GET
+      description: Detects whether linked Confluence specs were updated after Jira dev activity.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: Jira issue key to verify Confluence specs.
+    - key: generate-audit-dossier
+      name: Generate Audit Dossier
+      function: mcpAuditDossierFn
+      actionVerb: CREATE
+      description: Generates and stores a SHA-256 release audit dossier snapshot in Forge KVS.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: Jira issue key to snapshot for audit readiness.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: mcpBlastRadiusFn
+      handler: index.analyzeReleaseBlastRadius
+    - key: mcpSpecDriftFn
+      handler: index.checkConfluenceSpecDrift
+    - key: mcpAuditDossierFn
+      handler: index.generateAuditDossierMcp
+resources:
+  - key: main-ui
+    path: static/contextgate-ui/dist
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  rovo:
+    tag: ctxgate
+    description: Deterministic release blast-radius, spec drift, and audit dossier MCP tools.
+    keywords:
+      - mcp
+      - release-readiness
+      - fintech
+      - audit
+      - blast-radius
+  id: ari:cloud:ecosystem::app/4b7e795d-fc46-4b11-bef2-c2d2f9db4754
+permissions:
+  scopes:
+    - read:jira-work
+    - read:jira-user
+    - read:page:confluence
+    - search:confluence
+    - storage:app
+    - read:graph:user:atlassian
+    - read:graph:issue:jira
+    - read:graph:page:confluence
