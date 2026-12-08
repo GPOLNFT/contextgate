@@ -115,23 +115,29 @@ test('fetchTeamworkGraphContext gracefully falls back and enriches when API succ
 
   const mockApi = {
     asUser: () => ({
-      requestTeamworkGraph: async () => ({
+      requestJira: async () => ({
         ok: true,
         json: async () => ({
-          data: {
-            teamworkGraph: {
-              currentUser: {
-                teams: {
-                  nodes: [
-                    { id: 't1', displayName: 'Core Payments' },
-                    { id: 't2', displayName: 'Security & Risk' }
-                  ]
-                }
+          accountId: '712020:abc-123',
+          displayName: 'Guven Polat'
+        })
+      }),
+      requestTeamworkGraph: async (_query, vars) => {
+        assert.equal(vars.userId, 'ari:cloud:identity::user/712020:abc-123');
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              atlassianUserAssignedJiraWorkItems: {
+                edges: [
+                  { node: { id: 'ari:cloud:jira::issue/1' } },
+                  { node: { id: 'ari:cloud:jira::issue/2' } }
+                ]
               }
             }
-          }
-        })
-      })
+          })
+        };
+      }
     })
   };
 
@@ -142,7 +148,8 @@ test('fetchTeamworkGraphContext gracefully falls back and enriches when API succ
   });
   assert.equal(live.available, true);
   assert.equal(live.source, 'teamwork-graph-live');
-  assert.deepEqual(live.relatedPeople, ['Core Payments', 'Security & Risk']);
+  assert.equal(live.graphWorkItemCount, 2);
+  assert.deepEqual(live.relatedPeople, ['Guven Polat']);
 });
 
 test('MCP handlers return deterministic blast radius, spec drift, and audit dossier', async () => {

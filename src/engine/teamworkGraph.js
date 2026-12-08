@@ -1,6 +1,8 @@
+import { route } from '@forge/api';
+
 /**
  * Teamwork Graph Enrichment Layer (Atlassian Forge requestTeamworkGraph).
- * Queries live organizational context via GraphQL when available on the tenant,
+ * Queries live organizational context via curated Teamwork Graph queries when available,
  * and gracefully falls back to Jira component/project ownership without blocking core checks.
  */
 
@@ -27,14 +29,35 @@ export async function fetchTeamworkGraphContext({ apiClient, issueKey, fallbackT
       };
     }
 
+    let accountId = null;
+    let displayName = null;
+    if (typeof userClient.requestJira === 'function') {
+      const meRes = await userClient.requestJira(route`/rest/api/3/myself`);
+      if (meRes.ok) {
+        const me = await meRes.json();
+        accountId = me?.accountId || null;
+        displayName = me?.displayName || null;
+      }
+    }
+
+    if (!accountId) {
+      return {
+        source: 'deterministic-fallback',
+        available: false,
+        relatedPeople: [],
+        teams: fallbackTeams,
+        note: 'Could not resolve user ARI for Teamwork Graph query.'
+      };
+    }
+
+    const userAri = `ari:cloud:identity::user/${accountId}`;
     const query = `
-      query ContextGateTeamworkContext {
-        teamworkGraph {
-          currentUser {
-            teams {
-              nodes {
+      query contextgate_userAssignedWork($userId: ID!) {
+        atlassianUserAssignedJiraWorkItems(userId: $userId, first: 10) {
+          edges {
+            node {
+              ... on JiraWorkItem {
                 id
-                displayName
               }
             }
           }
@@ -42,7 +65,7 @@ export async function fetchTeamworkGraphContext({ apiClient, issueKey, fallbackT
       }
     `;
 
-    const rawResponse = await userClient.requestTeamworkGraph(query);
+    const rawResponse = await userClient.requestTeamworkGraph(query, { userId: userAri });
 
     let payload = rawResponse;
     if (rawResponse && typeof rawResponse.json === 'function') {
@@ -68,18 +91,17 @@ export async function fetchTeamworkGraphContext({ apiClient, issueKey, fallbackT
       };
     }
 
-    const teamNodes = payload?.data?.teamworkGraph?.currentUser?.teams?.nodes || [];
-    const graphTeams = teamNodes.map((n) => n?.displayName).filter(Boolean);
-    const mergedTeams = Array.from(new Set([...fallbackTeams, ...graphTeams]));
+    const edges = payload?.data?.atlassianUserAssignedJiraWorkItems?.edges || [];
+    const graphNodeIds = edges.map((e) => e?.node?.id).filter(Boolean);
+    const people = displayName ? [displayName] : [];
 
     return {
       source: 'teamwork-graph-live',
       available: true,
-      relatedPeople: graphTeams,
-      teams: mergedTeams,
-      note: graphTeams.length > 0
-        ? `Live Teamwork Graph enriched with ${graphTeams.length} Atlassian team(s).`
-        : 'Live Teamwork Graph connected (0 user teams configured on this sandbox site).'
+      relatedPeople: people,
+      graphWorkItemCount: graphNodeIds.length,
+      teams: fallbackTeams,
+      note: `Live Teamwork Graph connected (${graphNodeIds.length} assigned Jira work item node(s) traversed via TWG).`
     };
   } catch (err) {
     return {
