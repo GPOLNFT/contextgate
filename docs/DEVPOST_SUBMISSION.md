@@ -31,22 +31,17 @@ In regulated industries like fintech, payments, and banking infrastructure, ship
 ---
 
 ## What It Does
-1. **Interactive Blast-Radius Dependency Graph (Custom UI):** Traverses Jira `issuelinks` (`blocks`, `is blocked by`, `relates to`, cross-project links) and `subtasks` using a cycle-safe BFS algorithm up to depth 2, visualizing direct and ripple impacts across teams and components.
-2. **Explainable Deterministic Release Confidence (0–100):** Computes a transparent, mathematically auditable score across 5 weighted pillars:
-   - **Blocker & Dependency Integrity (30 pts)**
-   - **Approvals & Cross-Team Governance (25 pts)**
-   - **Confluence Spec & ADR Alignment (20 pts)**
-   - **Verification & Rollback Evidence (15 pts)**
-   - **Subtask & Execution Hygiene (10 pts)**
+1. **Interactive Blast-Radius Dependency Graph (Custom UI):** Performs a 2-hop cycle-safe BFS traversal across Jira `issuelinks` (`blocks`, `is blocked by`, `relates to`), `subtasks`, and `parent` epics—deduplicating reverse mirror edges and visualizing direct and ripple impacts across teams.
+2. **Separated Confidence Score (0–100) & Deterministic Release Gate:** Independently computes a quantitative **Confidence Score** across 5 weighted pillars (`30 + 25 + 20 + 15 + 10 = 100`) alongside a hard **Release Gate** (`PASS` / `HOLD` / `BLOCKED` enforcing `GATE-G1` open blockers, `GATE-G2` spec drift, and `GATE-G3` score thresholds)—so even an 88/100 release is strictly blocked if a PCI-DSS blocker remains open.
 3. **Confluence Spec-vs-Ticket Drift Control:** Compares linked Confluence page version timestamps against Jira development and update windows, raising `SPEC_DRIFT_DETECTED` when specifications change after engineering work.
-4. **Immutable Audit Dossier & Forge KVS Trail:** Generates signed SHA-256 Markdown audit dossiers (`CG-<ISSUE>-<HASH>`) persisted in `@forge/kvs` for internal change review and audit readiness *(explicitly providing change traceability evidence rather than legal/regulatory certification)*.
-5. **Teamwork Graph & Atlassian Rovo MCP:** Enriches team context via `requestTeamworkGraph()` and exposes 3 deterministic tools (`analyze-release-blast-radius`, `check-confluence-spec-drift`, `generate-audit-dossier`) via `rovo:mcp` so external AI agents receive pre-verified context in a single call.
+4. **Tamper-Evident SHA-256 Audit Dossier & Forge KVS Trail:** Generates canonical 64-char SHA-256 Markdown audit dossiers (`CG-<ISSUE>-<HASH>`) persisted in `@forge/kvs` with built-in **Verify SHA-256** tamper detection *(providing change traceability evidence rather than legal/regulatory certification)*.
+5. **Teamwork Graph & Atlassian Rovo MCP:** Enriches team context via `requestTeamworkGraph()` (`LIVE` / `SANDBOX` / `FALLBACK` states with verifiable ARI proof) and exposes 3 deterministic tools (`analyze-release-blast-radius`, `check-confluence-spec-drift`, `generate-audit-dossier`) via `rovo:mcp`.
 
 ---
 
 ## How We Built It
 - **Platform:** Atlassian Forge (`nodejs24.x`, Custom UI React + Vite, `@forge/api`, `@forge/resolver`, `@forge/kvs`, `@forge/bridge`).
-- **Pure Deterministic Engine:** Modular ES modules (`src/engine/`) tested with `node --test` (8/8 unit tests passing) with zero external API keys or LLM token overhead.
+- **Pure Deterministic Engine:** Modular ES modules (`src/engine/`) tested with `node --test` (9/9 unit tests passing) with zero external API keys or LLM token overhead.
 - **Built-in Fintech Sandbox Mode:** Allows instant evaluation of a multi-project SEPA Instant Settlement scenario (`PAY-1042`, `PAY-1039`, `PAY-1031`) alongside live Jira + Confluence data.
 
 ---
