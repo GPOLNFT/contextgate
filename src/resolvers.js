@@ -4,7 +4,7 @@ import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { buildBlastRadiusGraph } from './engine/blastRadius.js';
 import { computeConfidenceScore } from './engine/confidenceEngine.js';
-import { createAuditDossier } from './engine/auditReport.js';
+import { createAuditDossier, verifyAuditDossier } from './engine/auditReport.js';
 import { fetchTeamworkGraphContext } from './engine/teamworkGraph.js';
 import {
   FINTECH_DEMO_ISSUES,
@@ -13,7 +13,7 @@ import {
 } from './engine/fintechDemoData.js';
 
 const resolver = new Resolver();
-const ISSUE_FIELDS = 'summary,description,issuetype,status,priority,assignee,project,components,labels,created,updated,issuelinks,subtasks';
+const ISSUE_FIELDS = 'summary,description,issuetype,status,priority,assignee,project,components,labels,created,updated,issuelinks,subtasks,parent';
 
 export async function fetchJiraIssue(issueKey) {
   const res = await api.asUser().requestJira(
@@ -88,25 +88,57 @@ export async function fetchConfluencePagesForIssue(issueKey) {
   }
 }
 
-export async function hydrateIssueNeighborhood(rootIssue) {
-  const issueLookup = { [rootIssue.key]: rootIssue };
-  const neighborKeys = new Set();
-
-  for (const link of rootIssue.fields?.issuelinks || []) {
-    if (link.inwardIssue?.key) neighborKeys.add(link.inwardIssue.key);
-    if (link.outwardIssue?.key) neighborKeys.add(link.outwardIssue.key);
+function collectLinkedKeys(issue) {
+  const keys = new Set();
+  for (const link of issue?.fields?.issuelinks || []) {
+    if (link.inwardIssue?.key) keys.add(link.inwardIssue.key);
+    if (link.outwardIssue?.key) keys.add(link.outwardIssue.key);
   }
-  for (const sub of rootIssue.fields?.subtasks || []) {
-    if (sub.key) neighborKeys.add(sub.key);
+  for (const sub of issue?.fields?.subtasks || []) {
+    if (sub.key) keys.add(sub.key);
   }
+  if (issue?.fields?.parent?.key) {
+    keys.add(issue.fields.parent.key);
+  }
+  return Array.from(keys);
+}
 
-  const keysToFetch = Array.from(neighborKeys).slice(0, 15);
+/**
+ * True 2-hop BFS hydration across Jira issue links, subtasks, and parent epics.
+ */
+export async function hydrateIssueNeighborhood(rootIssue, initialLookup = {}, maxHydrated = 22) {
+  const issueLookup = { ...initialLookup, [rootIssue.key]: rootIssue };
+  const hop1Keys = collectLinkedKeys(rootIssue).filter((k) => !issueLookup[k]).slice(0, 12);
+
   await Promise.all(
-    keysToFetch.map(async (key) => {
+    hop1Keys.map(async (key) => {
       try {
         issueLookup[key] = await fetchJiraIssue(key);
       } catch {
-        // Keep partial stub from link payload if neighbor project is restricted
+        // Keep stub from link payload if neighbor project is restricted
+      }
+    })
+  );
+
+  // Depth 2 hydration from all hydrated hop-1 neighbors
+  const hop2Candidates = new Set();
+  for (const k of collectLinkedKeys(rootIssue)) {
+    const neighbor = issueLookup[k];
+    if (!neighbor) continue;
+    for (const k2 of collectLinkedKeys(neighbor)) {
+      if (!issueLookup[k2]) hop2Candidates.add(k2);
+    }
+  }
+
+  const remainingBudget = Math.max(0, maxHydrated - Object.keys(issueLookup).length);
+  const hop2Keys = Array.from(hop2Candidates).slice(0, Math.min(10, remainingBudget));
+
+  await Promise.all(
+    hop2Keys.map(async (key) => {
+      try {
+        issueLookup[key] = await fetchJiraIssue(key);
+      } catch {
+        // Keep partial stub
       }
     })
   );
@@ -136,6 +168,7 @@ async function analyzeLiveIssue(issueKey) {
 
   return {
     mode: 'live',
+    dataMode: 'LIVE',
     issue: {
       key: rootIssue.key,
       summary: rootIssue.fields?.summary,
@@ -152,7 +185,7 @@ async function analyzeLiveIssue(issueKey) {
   };
 }
 
-function analyzeDemoIssue(issueKey = 'PAY-1042') {
+function analyzeDemoIssue(issueKey = 'PAY-1042', { isFallback = false, fallbackReason = null } = {}) {
   const rootIssue = FINTECH_DEMO_ISSUES[issueKey] || FINTECH_DEMO_ISSUES['PAY-1042'];
   const blastGraph = buildBlastRadiusGraph(rootIssue, FINTECH_DEMO_ISSUES, 2);
   const confluencePages = FINTECH_DEMO_CONFLUENCE[rootIssue.key] || [];
@@ -166,13 +199,17 @@ function analyzeDemoIssue(issueKey = 'PAY-1042') {
     approvals
   });
 
+  const dataMode = isFallback ? 'FALLBACK' : 'SANDBOX';
+
   return {
     mode: 'demo',
+    dataMode,
+    fallbackReason,
     issue: {
       key: rootIssue.key,
       summary: rootIssue.fields?.summary,
       status: rootIssue.fields?.status?.name,
-      priority: rootIssue.fields?.priority?.name,
+      priority: rootIssue.fields?.priority?.name || 'Standard',
       assignee: rootIssue.fields?.assignee?.displayName || 'Unassigned',
       projectKey: rootIssue.fields?.project?.key,
       projectName: rootIssue.fields?.project?.name,
@@ -181,42 +218,42 @@ function analyzeDemoIssue(issueKey = 'PAY-1042') {
     blastGraph,
     confidence,
     teamworkContext: {
-      source: 'fintech-sandbox',
+      mode: dataMode,
+      source: isFallback ? 'fallback-sandbox' : 'fintech-sandbox',
       available: false,
       relatedPeople: ['Elif Kaya', 'Mert Demir', 'Selin Arslan'],
       teams: blastGraph.metrics.impactedTeams,
-      note: 'Sandbox organizational graph preview; uses live requestTeamworkGraph() on Jira Cloud.'
+      proof: null,
+      note: isFallback
+        ? `Live context fell back (${fallbackReason || 'unavailable'}); displaying deterministic Fintech Sandbox.`
+        : 'Sandbox organizational graph preview; uses live requestTeamworkGraph() on Jira Cloud.'
     }
   };
 }
 
 resolver.define('getIssueAnalysis', async ({ payload, context }) => {
   if (payload?.useDemo) {
-    return analyzeDemoIssue(payload.issueKey || 'PAY-1042');
+    return analyzeDemoIssue(payload.issueKey || 'PAY-1042', { isFallback: false });
   }
   const issueKey = payload?.issueKey || context?.extension?.issue?.key;
   if (!issueKey) {
-    return analyzeDemoIssue('PAY-1042');
+    return analyzeDemoIssue('PAY-1042', { isFallback: true, fallbackReason: 'No active Jira issue context' });
   }
   try {
     return await analyzeLiveIssue(issueKey);
   } catch (err) {
-    return {
-      ...analyzeDemoIssue('PAY-1042'),
-      liveError: err.message
-    };
+    return analyzeDemoIssue('PAY-1042', { isFallback: true, fallbackReason: err.message });
   }
 });
 
 resolver.define('getProjectOverview', async ({ payload, context }) => {
-  const demoList = ['PAY-1042', 'PAY-1039', 'PAY-1031'].map((k) => analyzeDemoIssue(k));
-
   if (payload?.useDemo) {
     return {
       mode: 'demo',
+      dataMode: 'SANDBOX',
       projectKey: 'PAY',
       projectName: 'Core Payments (Fintech Sandbox)',
-      items: demoList
+      items: ['PAY-1042', 'PAY-1039', 'PAY-1031'].map((k) => analyzeDemoIssue(k, { isFallback: false }))
     };
   }
 
@@ -224,9 +261,13 @@ resolver.define('getProjectOverview', async ({ payload, context }) => {
   if (!projectKey) {
     return {
       mode: 'demo',
+      dataMode: 'FALLBACK',
+      fallbackReason: 'No active Jira project context',
       projectKey: 'PAY',
       projectName: 'Core Payments (Fintech Sandbox)',
-      items: demoList
+      items: ['PAY-1042', 'PAY-1039', 'PAY-1031'].map((k) =>
+        analyzeDemoIssue(k, { isFallback: true, fallbackReason: 'No active Jira project context' })
+      )
     };
   }
 
@@ -243,37 +284,23 @@ resolver.define('getProjectOverview', async ({ payload, context }) => {
     if (issues.length === 0) {
       return {
         mode: 'live',
+        dataMode: 'LIVE',
         projectKey,
         projectName: projectKey,
         items: []
       };
     }
 
-    const issueLookup = {};
-    const externalKeys = new Set();
+    const baseLookup = {};
     issues.forEach((i) => {
-      issueLookup[i.key] = i;
-      for (const link of i.fields?.issuelinks || []) {
-        if (link.inwardIssue?.key) externalKeys.add(link.inwardIssue.key);
-        if (link.outwardIssue?.key) externalKeys.add(link.outwardIssue.key);
-      }
-      for (const sub of i.fields?.subtasks || []) {
-        if (sub.key) externalKeys.add(sub.key);
-      }
+      baseLookup[i.key] = i;
     });
 
-    await Promise.all(
-      Array.from(externalKeys)
-        .filter((k) => !issueLookup[k])
-        .slice(0, 12)
-        .map(async (k) => {
-          try {
-            issueLookup[k] = await fetchJiraIssue(k);
-          } catch {
-            // Keep link summary stub
-          }
-        })
-    );
+    // Hydrate depth-1 + depth-2 neighborhood across top project issues
+    let hydratedLookup = { ...baseLookup };
+    for (const rootIssue of issues.slice(0, 4)) {
+      hydratedLookup = await hydrateIssueNeighborhood(rootIssue, hydratedLookup, 24);
+    }
 
     const projectTeamworkContext = await fetchTeamworkGraphContext({
       apiClient: api,
@@ -287,7 +314,7 @@ resolver.define('getProjectOverview', async ({ payload, context }) => {
           fetchIssueComments(rootIssue.key),
           fetchConfluencePagesForIssue(rootIssue.key)
         ]);
-        const blastGraph = buildBlastRadiusGraph(rootIssue, issueLookup, 2);
+        const blastGraph = buildBlastRadiusGraph(rootIssue, hydratedLookup, 2);
         const confidence = computeConfidenceScore({
           rootIssue,
           blastGraph,
@@ -296,6 +323,7 @@ resolver.define('getProjectOverview', async ({ payload, context }) => {
         });
         return {
           mode: 'live',
+          dataMode: 'LIVE',
           issue: {
             key: rootIssue.key,
             summary: rootIssue.fields?.summary,
@@ -318,6 +346,7 @@ resolver.define('getProjectOverview', async ({ payload, context }) => {
 
     return {
       mode: 'live',
+      dataMode: 'LIVE',
       projectKey,
       projectName: items[0]?.issue?.projectName || projectKey,
       items
@@ -325,10 +354,13 @@ resolver.define('getProjectOverview', async ({ payload, context }) => {
   } catch (err) {
     return {
       mode: 'demo',
+      dataMode: 'FALLBACK',
+      fallbackReason: err.message,
       projectKey: 'PAY',
       projectName: 'Core Payments (Fintech Sandbox)',
-      liveError: err.message,
-      items: demoList
+      items: ['PAY-1042', 'PAY-1039', 'PAY-1031'].map((k) =>
+        analyzeDemoIssue(k, { isFallback: true, fallbackReason: err.message })
+      )
     };
   }
 });
@@ -336,7 +368,7 @@ resolver.define('getProjectOverview', async ({ payload, context }) => {
 resolver.define('generateAuditSnapshot', async ({ payload }) => {
   const issueKey = payload?.issueKey || 'PAY-1042';
   const analysis = payload?.useDemo || FINTECH_DEMO_ISSUES[issueKey]
-    ? analyzeDemoIssue(issueKey)
+    ? analyzeDemoIssue(issueKey, { isFallback: false })
     : await analyzeLiveIssue(issueKey);
 
   const rootIssue = FINTECH_DEMO_ISSUES[issueKey] || {
@@ -351,7 +383,8 @@ resolver.define('generateAuditSnapshot', async ({ payload }) => {
     rootIssue,
     blastGraph: analysis.blastGraph,
     confidence: analysis.confidence,
-    mode: analysis.mode
+    teamworkContext: analysis.teamworkContext,
+    mode: analysis.dataMode || analysis.mode
   });
 
   try {
@@ -359,13 +392,15 @@ resolver.define('generateAuditSnapshot', async ({ payload }) => {
     const updated = [
       {
         snapshotId: dossier.snapshotId,
+        integrityHash: dossier.integrityHash,
         issueKey: dossier.issueKey,
         score: dossier.score,
+        gateStatus: dossier.releaseGate.status,
         verdict: dossier.verdict,
         generatedAt: dossier.generatedAt,
         mode: dossier.mode
       },
-      ...existing
+      ...existing.filter((x) => x.snapshotId !== dossier.snapshotId)
     ].slice(0, 20);
     await kvs.set('audit-snapshots-index', updated);
     await kvs.set(`audit-snapshot:${dossier.snapshotId}`, dossier);
@@ -374,6 +409,25 @@ resolver.define('generateAuditSnapshot', async ({ payload }) => {
   }
 
   return dossier;
+});
+
+resolver.define('verifyAuditSnapshot', async ({ payload }) => {
+  if (payload?.dossier) {
+    return verifyAuditDossier(payload.dossier);
+  }
+  const snapshotId = payload?.snapshotId;
+  if (!snapshotId) {
+    return { valid: false, algorithm: 'SHA-256', reason: 'snapshotId or dossier is required.' };
+  }
+  try {
+    const stored = await kvs.get(`audit-snapshot:${snapshotId}`);
+    if (!stored) {
+      return { valid: false, algorithm: 'SHA-256', snapshotId, reason: 'Snapshot not found in Forge KVS.' };
+    }
+    return verifyAuditDossier(stored);
+  } catch (err) {
+    return { valid: false, algorithm: 'SHA-256', snapshotId, reason: err.message };
+  }
 });
 
 resolver.define('getAuditSnapshots', async () => {

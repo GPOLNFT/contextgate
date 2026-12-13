@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import BlastGraph from './BlastGraph.jsx';
-import { fetchContextOverview, generateAuditDossier, fetchAuditHistory } from './bridge.js';
+import {
+  fetchContextOverview,
+  generateAuditDossier,
+  verifyDossierHash,
+  fetchAuditHistory
+} from './bridge.js';
 
 function ScoreGauge({ score, verdictTone }) {
   const radius = 50;
@@ -46,8 +51,10 @@ export default function App() {
   const [selectedNode, setSelectedNode] = useState(null);
   const [useDemo, setUseDemo] = useState(false);
   const [dossier, setDossier] = useState(null);
+  const [hashCheck, setHashCheck] = useState(null);
   const [auditHistory, setAuditHistory] = useState([]);
   const [copied, setCopied] = useState(false);
+  const [mcpPreview, setMcpPreview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
 
@@ -64,6 +71,7 @@ export default function App() {
         setAuditHistory(Array.isArray(history) ? history : []);
         setSelectedIndex(0);
         setSelectedNode(res.items?.[0]?.blastGraph?.nodes?.[0] || null);
+        setMcpPreview(null);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -80,21 +88,28 @@ export default function App() {
     const nextItem = overview?.items?.[idx];
     setSelectedNode(nextItem?.blastGraph?.nodes?.[0] || null);
     setDossier(null);
+    setHashCheck(null);
     setCopied(false);
+    setMcpPreview(null);
   };
 
   const handleExportDossier = async () => {
     if (!current) return;
     setExporting(true);
     setCopied(false);
+    setHashCheck(null);
     try {
       const result = await generateAuditDossier(current);
       setDossier(result);
+      const verified = await verifyDossierHash(result);
+      setHashCheck(verified);
       setAuditHistory((prev) => [
         {
           snapshotId: result.snapshotId,
+          integrityHash: result.integrityHash,
           issueKey: result.issueKey,
           score: result.score,
+          gateStatus: result.releaseGate?.status,
           verdict: result.verdict,
           generatedAt: result.generatedAt,
           mode: result.mode
@@ -104,6 +119,12 @@ export default function App() {
     } finally {
       setExporting(false);
     }
+  };
+
+  const handleVerifyHash = async () => {
+    if (!dossier) return;
+    const res = await verifyDossierHash(dossier);
+    setHashCheck(res);
   };
 
   const handleCopyMarkdown = async () => {
@@ -126,6 +147,44 @@ export default function App() {
     a.download = `${dossier.snapshotId}.md`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handlePreviewMcpTool = (toolName) => {
+    if (!current) return;
+    const { issue, blastGraph, confidence, teamworkContext } = current;
+    if (toolName === 'analyze-release-blast-radius') {
+      setMcpPreview({
+        tool: toolName,
+        payload: {
+          issueKey: issue.key,
+          dataMode: current.dataMode || 'LIVE',
+          confidenceScore: confidence.score,
+          scoreTier: confidence.scoreTier,
+          releaseGate: confidence.releaseGate,
+          blastMetrics: blastGraph.metrics,
+          teamworkGraphMode: teamworkContext?.mode || 'FALLBACK'
+        }
+      });
+    } else if (toolName === 'check-confluence-spec-drift') {
+      setMcpPreview({
+        tool: toolName,
+        payload: {
+          issueKey: issue.key,
+          driftStatus: confidence.driftReport.status,
+          summary: confidence.driftReport.summary,
+          pages: confidence.driftReport.pages
+        }
+      });
+    } else {
+      setMcpPreview({
+        tool: toolName,
+        payload: {
+          issueKey: issue.key,
+          action: 'Click "Generate Audit Dossier" to persist SHA-256 snapshot to Forge KVS.',
+          latestSnapshotId: auditHistory[0]?.snapshotId || null
+        }
+      });
+    }
   };
 
   if (loading) {
@@ -153,6 +212,15 @@ export default function App() {
 
   const { issue, blastGraph, confidence } = current;
   const activeNode = selectedNode || blastGraph.nodes[0];
+  const dataMode = current.dataMode || (current.mode === 'live' ? 'LIVE' : 'SANDBOX');
+  const gate = confidence.releaseGate || {
+    status: confidence.verdictTone === 'success' ? 'PASS' : (confidence.verdictTone === 'warning' ? 'HOLD' : 'BLOCKED'),
+    label: confidence.verdict,
+    tone: confidence.verdictTone,
+    triggeredRules: [],
+    summary: confidence.verdict
+  };
+  const twgMode = current.teamworkContext?.mode || (current.teamworkContext?.available ? 'LIVE' : (dataMode === 'SANDBOX' ? 'SANDBOX' : 'FALLBACK'));
 
   return (
     <div className="app-shell">
@@ -162,8 +230,8 @@ export default function App() {
           <div>
             <div className="brand-title">
               ContextGate
-              <span className={`pill ${current.mode === 'live' ? 'pill-live' : 'pill-mode'}`}>
-                {current.mode === 'live' ? '● LIVE JIRA + CONFLUENCE' : '◆ FINTECH SANDBOX'}
+              <span className={`pill ${dataMode === 'LIVE' ? 'pill-live' : (dataMode === 'FALLBACK' ? 'pill-fallback' : 'pill-mode')}`}>
+                {dataMode === 'LIVE' ? '● LIVE JIRA + CONFLUENCE' : (dataMode === 'FALLBACK' ? '▲ FALLBACK SANDBOX' : '◆ FINTECH SANDBOX')}
               </span>
               <span className="pill pill-domain">REGULATED RELEASE GATE</span>
             </div>
@@ -179,13 +247,19 @@ export default function App() {
             onClick={() => setUseDemo((v) => !v)}
             title="Toggle between live Jira project data and built-in Fintech demo dataset"
           >
-            {useDemo ? '← Back to Live Jira' : 'Load Fintech Sandbox'}
+            {useDemo ? '← Switch to Live Jira' : 'Load Fintech Sandbox'}
           </button>
           <button className="btn-primary" onClick={handleExportDossier} disabled={exporting}>
-            {exporting ? 'Signing Snapshot…' : 'Generate Audit Dossier'}
+            {exporting ? 'Signing SHA-256…' : 'Generate Audit Dossier'}
           </button>
         </div>
       </header>
+
+      {dataMode === 'FALLBACK' && current.fallbackReason && (
+        <div className="fallback-banner">
+          <strong>Fallback Active:</strong> {current.fallbackReason} — displaying deterministic Fintech Sandbox without interrupting release checks.
+        </div>
+      )}
 
       {/* Release Switcher */}
       {overview.items.length > 1 && (
@@ -209,24 +283,30 @@ export default function App() {
 
       {/* Hero KPI Row */}
       <section className="hero-grid">
-        <div className={`card kpi-confidence card-accent-${confidence.verdictTone}`}>
-          <ScoreGauge score={confidence.score} verdictTone={confidence.verdictTone} />
+        <div className={`card kpi-confidence card-accent-${gate.tone}`}>
+          <ScoreGauge score={confidence.score} verdictTone={gate.tone} />
           <div className="kpi-copy">
-            <div className="eyebrow">EXPLAINABLE RELEASE CONFIDENCE</div>
-            <div className={`verdict-badge tone-${confidence.verdictTone}`}>
-              {confidence.verdict}
+            <div className="eyebrow">CONFIDENCE SCORE ({confidence.scoreTier || 'EXPLAINABLE'}) vs RELEASE GATE</div>
+            <div className="gate-row">
+              <span className={`verdict-badge tone-${gate.tone}`}>
+                GATE: {gate.status} — {gate.label}
+              </span>
             </div>
-            <p className="kpi-note">{confidence.formulaNote}</p>
+            <p className="kpi-note">
+              {gate.triggeredRules?.length > 0
+                ? gate.triggeredRules.map((r) => `[${r.ruleId}] ${r.reason}`).join(' · ')
+                : gate.summary}
+            </p>
           </div>
         </div>
 
         <div className="card kpi-stat card-accent-info">
-          <div className="eyebrow">BLAST-RADIUS FOOTPRINT</div>
+          <div className="eyebrow">BLAST-RADIUS FOOTPRINT (MAX DEPTH {blastGraph.metrics.maxDepthReached || 1})</div>
           <div className="stat-row">
             <div className="stat-big">{blastGraph.metrics.totalNodes}</div>
             <div className="stat-meta">
               <div><strong>{blastGraph.metrics.directNeighbors}</strong> direct links · <strong>{blastGraph.metrics.transitiveNodes}</strong> ripple nodes</div>
-              <div><strong>{blastGraph.metrics.impactedTeamCount}</strong> impacted teams/components · <strong>{blastGraph.metrics.crossProjectCount}</strong> cross-project</div>
+              <div><strong>{blastGraph.metrics.impactedTeamCount}</strong> impacted teams · <strong>{blastGraph.metrics.crossProjectCount}</strong> cross-project</div>
             </div>
           </div>
           <div className="chip-row">
@@ -395,10 +475,10 @@ export default function App() {
           <div className="panel-head">
             <div>
               <h2>Teamwork Graph Context</h2>
-              <p className="panel-sub">Organizational ownership &amp; collaborator graph via <span className="mono">requestTeamworkGraph()</span>.</p>
+              <p className="panel-sub">Live organizational graph via <span className="mono">requestTeamworkGraph()</span>.</p>
             </div>
-            <span className={`drift-pill ${current.teamworkContext?.available ? 'drift-ALIGNED' : 'drift-STALE'}`}>
-              {current.teamworkContext?.available ? 'LIVE GRAPH' : 'FALLBACK'}
+            <span className={`drift-pill ${twgMode === 'LIVE' ? 'drift-ALIGNED' : (twgMode === 'SANDBOX' ? 'drift-SANDBOX' : 'drift-STALE')}`}>
+              {twgMode === 'LIVE' ? 'LIVE GRAPH' : (twgMode === 'SANDBOX' ? 'SANDBOX' : 'FALLBACK')}
             </span>
           </div>
           <div className="ecosystem-body">
@@ -411,6 +491,16 @@ export default function App() {
                 <span key={person} className="tag-chip">{person}</span>
               ))}
             </div>
+            {current.teamworkContext?.proof && (
+              <div className="twg-proof">
+                <div className="mono twg-proof-line">
+                  Query: {current.teamworkContext.proof.query} · Nodes: {current.teamworkContext.proof.traversedNodeIds.length}
+                </div>
+                <div className="mono twg-proof-line">
+                  User ARI: {current.teamworkContext.proof.userAri}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -418,24 +508,29 @@ export default function App() {
           <div className="panel-head">
             <div>
               <h2>Atlassian Rovo MCP Server</h2>
-              <p className="panel-sub">Deterministic tools exposed via <span className="mono">rovo:mcp</span> for external AI agents.</p>
+              <p className="panel-sub">Deterministic tools exposed via <span className="mono">rovo:mcp</span>. Click to inspect live output.</p>
             </div>
             <span className="drift-pill drift-ALIGNED">3 MCP TOOLS</span>
           </div>
           <div className="mcp-tools">
-            <div className="mcp-row">
-              <span className="mono mcp-name">analyze-release-blast-radius</span>
-              <span className="mcp-desc">Score (0–100), open blockers &amp; team footprint</span>
-            </div>
-            <div className="mcp-row">
-              <span className="mono mcp-name">check-confluence-spec-drift</span>
-              <span className="mcp-desc">Spec version vs Jira update drift status</span>
-            </div>
-            <div className="mcp-row">
-              <span className="mono mcp-name">generate-audit-dossier</span>
-              <span className="mcp-desc">Signed SHA-256 snapshot in Forge KVS</span>
-            </div>
+            {[
+              { name: 'analyze-release-blast-radius', desc: 'Confidence, Release Gate & blast footprint' },
+              { name: 'check-confluence-spec-drift', desc: 'Confluence spec version vs Jira drift' },
+              { name: 'generate-audit-dossier', desc: 'Signed SHA-256 snapshot in Forge KVS' }
+            ].map((tool) => (
+              <button
+                key={tool.name}
+                className="mcp-row mcp-btn"
+                onClick={() => handlePreviewMcpTool(tool.name)}
+              >
+                <span className="mono mcp-name">{tool.name}</span>
+                <span className="mcp-desc">{tool.desc}</span>
+              </button>
+            ))}
           </div>
+          {mcpPreview && (
+            <pre className="mcp-preview-pre">{JSON.stringify(mcpPreview, null, 2)}</pre>
+          )}
         </div>
       </section>
 
@@ -445,7 +540,7 @@ export default function App() {
           <div className="panel-head">
             <div>
               <h2>Signed Audit Snapshot Trail (Forge KVS)</h2>
-              <p className="panel-sub">Immutable release readiness snapshots persisted on Atlassian Cloud storage.</p>
+              <p className="panel-sub">Immutable release readiness snapshots with SHA-256 integrity hashes.</p>
             </div>
             <span className="mono badge-outline">{auditHistory.length} SAVED</span>
           </div>
@@ -454,7 +549,7 @@ export default function App() {
               <div key={snap.snapshotId} className="snapshot-pill">
                 <span className="mono snapshot-id">{snap.snapshotId}</span>
                 <span className="snapshot-meta">
-                  {snap.score}/100 · {snap.generatedAt?.slice(0, 16).replace('T', ' ')} UTC
+                  {snap.score}/100 · {snap.gateStatus || snap.verdict} · {snap.generatedAt?.slice(0, 16).replace('T', ' ')} UTC
                 </span>
               </div>
             ))}
@@ -468,10 +563,11 @@ export default function App() {
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <div>
-                <div className="eyebrow">IMMUTABLE CHANGE TRACEABILITY SNAPSHOT</div>
+                <div className="eyebrow">IMMUTABLE CHANGE TRACEABILITY SNAPSHOT ({dossier.hashAlgorithm || 'SHA-256'})</div>
                 <h3>{dossier.snapshotId}</h3>
               </div>
               <div className="modal-actions">
+                <button className="btn-ghost" onClick={handleVerifyHash}>Verify SHA-256</button>
                 <button className="btn-ghost" onClick={handleCopyMarkdown}>
                   {copied ? 'Copied ✓' : 'Copy Markdown'}
                 </button>
@@ -479,6 +575,12 @@ export default function App() {
                 <button className="btn-ghost" onClick={() => setDossier(null)}>Close</button>
               </div>
             </div>
+            {hashCheck && (
+              <div className={`hash-verify-bar ${hashCheck.valid ? 'hash-ok' : 'hash-bad'}`}>
+                <strong>{hashCheck.valid ? '✓ SHA-256 VERIFIED INTACT' : '✕ HASH MISMATCH'}</strong>
+                <span className="mono">{hashCheck.recomputedHash || dossier.integrityHash}</span>
+              </div>
+            )}
             <pre className="dossier-pre">{dossier.markdown}</pre>
           </div>
         </div>

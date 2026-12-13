@@ -3,6 +3,7 @@ import { kvs } from '@forge/kvs';
 import { buildBlastRadiusGraph } from './engine/blastRadius.js';
 import { computeConfidenceScore } from './engine/confidenceEngine.js';
 import { createAuditDossier } from './engine/auditReport.js';
+import { fetchTeamworkGraphContext } from './engine/teamworkGraph.js';
 import {
   FINTECH_DEMO_ISSUES,
   FINTECH_DEMO_CONFLUENCE,
@@ -10,10 +11,10 @@ import {
 } from './engine/fintechDemoData.js';
 import { fetchJiraIssue, fetchIssueComments, fetchConfluencePagesForIssue, hydrateIssueNeighborhood } from './resolvers.js';
 
-async function resolveAnalysisForMcp(issueKey) {
+export async function resolveAnalysisForMcp(issueKey, deps = {}) {
   const normalizedKey = (issueKey || 'PAY-1042').trim().toUpperCase();
 
-  if (FINTECH_DEMO_ISSUES[normalizedKey]) {
+  if (FINTECH_DEMO_ISSUES[normalizedKey] && !deps.forceLive) {
     const rootIssue = FINTECH_DEMO_ISSUES[normalizedKey];
     const blastGraph = buildBlastRadiusGraph(rootIssue, FINTECH_DEMO_ISSUES, 2);
     const confidence = computeConfidenceScore({
@@ -22,15 +23,27 @@ async function resolveAnalysisForMcp(issueKey) {
       confluencePages: FINTECH_DEMO_CONFLUENCE[normalizedKey] || [],
       approvals: FINTECH_DEMO_APPROVALS[normalizedKey] || null
     });
-    return { mode: 'demo', rootIssue, blastGraph, confidence };
+    return {
+      mode: 'SANDBOX',
+      rootIssue,
+      blastGraph,
+      confidence,
+      teamworkContext: { mode: 'SANDBOX', proof: null }
+    };
   }
 
+  const getIssue = deps.fetchJiraIssue || fetchJiraIssue;
+  const getComments = deps.fetchIssueComments || fetchIssueComments;
+  const getPages = deps.fetchConfluencePagesForIssue || fetchConfluencePagesForIssue;
+  const hydrate = deps.hydrateIssueNeighborhood || hydrateIssueNeighborhood;
+  const getTwg = deps.fetchTeamworkGraphContext || fetchTeamworkGraphContext;
+
   const [rootIssue, comments, confluencePages] = await Promise.all([
-    fetchJiraIssue(normalizedKey),
-    fetchIssueComments(normalizedKey),
-    fetchConfluencePagesForIssue(normalizedKey)
+    getIssue(normalizedKey),
+    getComments(normalizedKey),
+    getPages(normalizedKey)
   ]);
-  const issueLookup = await hydrateIssueNeighborhood(rootIssue, api);
+  const issueLookup = await hydrate(rootIssue);
   const blastGraph = buildBlastRadiusGraph(rootIssue, issueLookup, 2);
   const confidence = computeConfidenceScore({
     rootIssue,
@@ -38,75 +51,93 @@ async function resolveAnalysisForMcp(issueKey) {
     confluencePages,
     comments
   });
-  return { mode: 'live', rootIssue, blastGraph, confidence };
+  const teamworkContext = await getTwg({
+    apiClient: deps.apiClient || api,
+    issueKey: normalizedKey,
+    fallbackTeams: blastGraph.metrics.impactedTeams
+  });
+
+  return { mode: 'LIVE', rootIssue, blastGraph, confidence, teamworkContext };
 }
 
-export async function analyzeReleaseBlastRadius(payload) {
+export async function analyzeReleaseBlastRadius(payload, deps) {
   const issueKey = payload?.issueKey || 'PAY-1042';
-  const { mode, rootIssue, blastGraph, confidence } = await resolveAnalysisForMcp(issueKey);
+  const { mode, rootIssue, blastGraph, confidence, teamworkContext } = await resolveAnalysisForMcp(issueKey, deps);
 
   return {
+    tool: 'analyze-release-blast-radius',
     issueKey: rootIssue.key,
     summary: rootIssue.fields?.summary,
-    mode,
-    score: confidence.score,
+    dataMode: mode,
+    confidenceScore: confidence.score,
+    scoreTier: confidence.scoreTier,
+    releaseGate: confidence.releaseGate,
     verdict: confidence.verdict,
     criticalRiskCount: confidence.criticalRiskCount,
     blastMetrics: blastGraph.metrics,
     openBlockers: blastGraph.openBlockers.map((b) => ({ key: b.key, summary: b.summary, status: b.status })),
-    pillars: confidence.pillars.map((p) => ({ label: p.label, earned: p.earned, max: p.max, rationale: p.rationale })),
-    missingEvidence: confidence.missingEvidence
+    pillars: confidence.pillars.map((p) => ({ label: p.label, earned: p.earned, max: p.max, status: p.status, rationale: p.rationale })),
+    missingEvidence: confidence.missingEvidence,
+    teamworkGraphMode: teamworkContext?.mode || 'FALLBACK'
   };
 }
 
-export async function checkConfluenceSpecDrift(payload) {
+export async function checkConfluenceSpecDrift(payload, deps) {
   const issueKey = payload?.issueKey || 'PAY-1042';
-  const { mode, rootIssue, confidence } = await resolveAnalysisForMcp(issueKey);
+  const { mode, rootIssue, confidence } = await resolveAnalysisForMcp(issueKey, deps);
 
   return {
+    tool: 'check-confluence-spec-drift',
     issueKey: rootIssue.key,
-    mode,
+    dataMode: mode,
     driftStatus: confidence.driftReport.status,
     summary: confidence.driftReport.summary,
     pages: confidence.driftReport.pages
   };
 }
 
-export async function generateAuditDossierMcp(payload) {
+export async function generateAuditDossierMcp(payload, deps) {
   const issueKey = payload?.issueKey || 'PAY-1042';
-  const { mode, rootIssue, blastGraph, confidence } = await resolveAnalysisForMcp(issueKey);
+  const { mode, rootIssue, blastGraph, confidence, teamworkContext } = await resolveAnalysisForMcp(issueKey, deps);
   const dossier = createAuditDossier({
     rootIssue,
     blastGraph,
     confidence,
+    teamworkContext,
     actor: 'Rovo MCP Agent',
     mode
   });
 
   try {
-    const existing = (await kvs.get('audit-snapshots-index')) || [];
+    const store = deps.kvs || kvs;
+    const existing = (await store.get('audit-snapshots-index')) || [];
     const updated = [
       {
         snapshotId: dossier.snapshotId,
+        integrityHash: dossier.integrityHash,
         issueKey: dossier.issueKey,
         score: dossier.score,
+        gateStatus: dossier.releaseGate.status,
         verdict: dossier.verdict,
         generatedAt: dossier.generatedAt,
         mode: dossier.mode
       },
-      ...existing
+      ...existing.filter((x) => x.snapshotId !== dossier.snapshotId)
     ].slice(0, 20);
-    await kvs.set('audit-snapshots-index', updated);
-    await kvs.set(`audit-snapshot:${dossier.snapshotId}`, dossier);
+    await store.set('audit-snapshots-index', updated);
+    await store.set(`audit-snapshot:${dossier.snapshotId}`, dossier);
   } catch {
     // Allow offline unit tests without Forge runtime
   }
 
   return {
+    tool: 'generate-audit-dossier',
     snapshotId: dossier.snapshotId,
+    hashAlgorithm: dossier.hashAlgorithm,
     integrityHash: dossier.integrityHash,
     issueKey: dossier.issueKey,
-    score: dossier.score,
+    confidenceScore: dossier.score,
+    releaseGate: dossier.releaseGate,
     verdict: dossier.verdict,
     generatedAt: dossier.generatedAt,
     markdown: dossier.markdown

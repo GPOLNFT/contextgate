@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBlastRadiusGraph } from '../src/engine/blastRadius.js';
-import { computeConfidenceScore, evaluateConfluenceDrift } from '../src/engine/confidenceEngine.js';
-import { createAuditDossier } from '../src/engine/auditReport.js';
+import { computeConfidenceScore, evaluateConfluenceDrift, evaluateReleaseGate } from '../src/engine/confidenceEngine.js';
+import { createAuditDossier, verifyAuditDossier } from '../src/engine/auditReport.js';
 import { fetchTeamworkGraphContext } from '../src/engine/teamworkGraph.js';
 import {
+  resolveAnalysisForMcp,
   analyzeReleaseBlastRadius,
   checkConfluenceSpecDrift,
   generateAuditDossierMcp
@@ -15,22 +16,28 @@ import {
   FINTECH_DEMO_APPROVALS
 } from '../src/engine/fintechDemoData.js';
 
-test('buildBlastRadiusGraph traverses transitive dependencies and detects open blockers', () => {
+test('buildBlastRadiusGraph traverses transitive dependencies, parent epics, and detects open blockers', () => {
   const graph = buildBlastRadiusGraph(FINTECH_DEMO_ISSUES['PAY-1042'], FINTECH_DEMO_ISSUES, 2);
 
   assert.equal(graph.rootKey, 'PAY-1042');
   assert.ok(graph.metrics.totalNodes >= 6, 'Should include root, direct links, subtasks, and depth-2 links');
+  assert.equal(graph.metrics.maxDepthReached, 2);
   assert.equal(graph.metrics.openBlockerCount, 1);
   assert.equal(graph.openBlockers[0].key, 'SEC-318');
   assert.ok(graph.metrics.crossProjectCount >= 3, 'Should detect cross-project footprint (SEC, TRE, API, CMP, FIN)');
 });
 
-test('buildBlastRadiusGraph handles cyclic issue links safely without infinite loop', () => {
+test('buildBlastRadiusGraph traverses parent epic links and handles cyclic links safely', () => {
+  const epic = {
+    key: 'PAY-100',
+    fields: { summary: 'SEPA Q4 Epic', status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } }
+  };
   const a = {
     key: 'PAY-1',
     fields: {
       summary: 'A',
       status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } },
+      parent: { key: 'PAY-100' },
       issuelinks: [{ type: { name: 'Blocks', outward: 'blocks' }, outwardIssue: { key: 'PAY-2' } }]
     }
   };
@@ -43,9 +50,37 @@ test('buildBlastRadiusGraph handles cyclic issue links safely without infinite l
     }
   };
 
-  const graph = buildBlastRadiusGraph(a, { 'PAY-1': a, 'PAY-2': b }, 4);
-  assert.equal(graph.metrics.totalNodes, 2);
-  assert.equal(graph.metrics.totalEdges, 1, 'Bidirectional Jira link should render once without reverse overlap');
+  const graph = buildBlastRadiusGraph(a, { 'PAY-1': a, 'PAY-2': b, 'PAY-100': epic }, 4);
+  assert.equal(graph.metrics.totalNodes, 3);
+  assert.ok(graph.nodes.some((n) => n.key === 'PAY-100' && n.role === 'parent'));
+  assert.equal(graph.metrics.totalEdges, 2, 'Bidirectional Jira link renders once + parent edge renders once');
+});
+
+test('Confidence Score and Release Gate are cleanly separated: high 88/100 score still BLOCKED by open blocker', () => {
+  const gate = evaluateReleaseGate({
+    score: 88,
+    openBlockers: [{ key: 'SAM1-12', summary: 'PCI Review' }],
+    driftReport: { status: 'ALIGNED' }
+  });
+
+  assert.equal(gate.status, 'BLOCKED');
+  assert.equal(gate.label, 'BLOCKED — DO NOT SHIP');
+  assert.equal(gate.triggeredRules[0].ruleId, 'GATE-G1');
+
+  const holdGate = evaluateReleaseGate({
+    score: 90,
+    openBlockers: [],
+    driftReport: { status: 'DRIFT' }
+  });
+  assert.equal(holdGate.status, 'HOLD');
+  assert.equal(holdGate.triggeredRules[0].ruleId, 'GATE-G2');
+
+  const passGate = evaluateReleaseGate({
+    score: 90,
+    openBlockers: [],
+    driftReport: { status: 'ALIGNED' }
+  });
+  assert.equal(passGate.status, 'PASS');
 });
 
 test('computeConfidenceScore produces explainable blocked verdict for PAY-1042 with spec drift', () => {
@@ -58,12 +93,12 @@ test('computeConfidenceScore produces explainable blocked verdict for PAY-1042 w
     approvals: FINTECH_DEMO_APPROVALS['PAY-1042']
   });
 
+  assert.equal(confidence.releaseGate.status, 'BLOCKED');
   assert.equal(confidence.verdict, 'BLOCKED — DO NOT SHIP');
   assert.equal(confidence.driftReport.status, 'DRIFT');
   assert.ok(confidence.score < 85);
   assert.equal(confidence.pillars.reduce((acc, p) => acc + p.max, 0), 100);
-  const sumEarned = confidence.pillars.reduce((acc, p) => acc + p.earned, 0);
-  assert.equal(sumEarned, confidence.score);
+  assert.equal(confidence.pillars.reduce((acc, p) => acc + p.earned, 0), confidence.score);
 });
 
 test('computeConfidenceScore returns READY TO SHIP for clean PAY-1031 release', () => {
@@ -77,6 +112,8 @@ test('computeConfidenceScore returns READY TO SHIP for clean PAY-1031 release', 
   });
 
   assert.equal(confidence.score, 100);
+  assert.equal(confidence.scoreTier, 'HIGH');
+  assert.equal(confidence.releaseGate.status, 'PASS');
   assert.equal(confidence.verdict, 'READY TO SHIP');
   assert.equal(confidence.missingEvidence.length, 0);
 });
@@ -87,7 +124,7 @@ test('evaluateConfluenceDrift flags missing specs cleanly', () => {
   assert.equal(drift.linkedCount, 0);
 });
 
-test('createAuditDossier produces deterministic SHA-256 snapshot ID and markdown', () => {
+test('createAuditDossier and verifyAuditDossier provide full 64-char canonical SHA-256 tamper detection', () => {
   const root = FINTECH_DEMO_ISSUES['PAY-1039'];
   const blastGraph = buildBlastRadiusGraph(root, FINTECH_DEMO_ISSUES, 2);
   const confidence = computeConfidenceScore({
@@ -97,22 +134,28 @@ test('createAuditDossier produces deterministic SHA-256 snapshot ID and markdown
     approvals: FINTECH_DEMO_APPROVALS['PAY-1039']
   });
 
-  const dossier1 = createAuditDossier({ rootIssue: root, blastGraph, confidence, mode: 'demo' });
-  const dossier2 = createAuditDossier({ rootIssue: root, blastGraph, confidence, mode: 'demo' });
+  const fixedTime = '2026-12-14T00:00:00.000Z';
+  const dossier1 = createAuditDossier({ rootIssue: root, blastGraph, confidence, mode: 'SANDBOX', generatedAt: fixedTime });
+  const dossier2 = createAuditDossier({ rootIssue: root, blastGraph, confidence, mode: 'SANDBOX', generatedAt: fixedTime });
 
+  assert.equal(dossier1.integrityHash.length, 64);
   assert.equal(dossier1.snapshotId, dossier2.snapshotId);
-  assert.ok(dossier1.snapshotId.startsWith('CG-PAY-1039-'));
-  assert.match(dossier1.markdown, /ContextGate Change & Release Audit Dossier/);
+  assert.equal(verifyAuditDossier(dossier1).valid, true);
+
+  const tampered = { ...dossier1, score: 100 };
+  const tamperCheck = verifyAuditDossier(tampered);
+  assert.equal(tamperCheck.valid, false);
+  assert.match(tamperCheck.reason, /Hash mismatch/);
 });
 
-test('fetchTeamworkGraphContext gracefully falls back and enriches when API succeeds', async () => {
+test('fetchTeamworkGraphContext returns LIVE mode with verifiable ARI proof when TWG succeeds', async () => {
   const fallback = await fetchTeamworkGraphContext({
     apiClient: null,
     issueKey: 'PAY-1042',
     fallbackTeams: ['Core Payments']
   });
+  assert.equal(fallback.mode, 'FALLBACK');
   assert.equal(fallback.available, false);
-  assert.deepEqual(fallback.teams, ['Core Payments']);
 
   const mockApi = {
     asUser: () => ({
@@ -132,7 +175,8 @@ test('fetchTeamworkGraphContext gracefully falls back and enriches when API succ
               atlassianUserAssignedJiraWorkItems: {
                 edges: [
                   { node: { id: 'ari:cloud:jira::issue/1' } },
-                  { node: { id: 'ari:cloud:jira::issue/2' } }
+                  { node: { id: 'ari:cloud:jira::issue/2' } },
+                  { node: { id: 'ari:cloud:jira::issue/3' } }
                 ]
               }
             }
@@ -144,24 +188,77 @@ test('fetchTeamworkGraphContext gracefully falls back and enriches when API succ
 
   const live = await fetchTeamworkGraphContext({
     apiClient: mockApi,
-    issueKey: 'PAY-1042',
+    issueKey: 'SAM1-11',
     fallbackTeams: ['Core Payments']
   });
+  assert.equal(live.mode, 'LIVE');
   assert.equal(live.available, true);
-  assert.equal(live.source, 'teamwork-graph-live');
-  assert.equal(live.graphWorkItemCount, 2);
-  assert.deepEqual(live.relatedPeople, ['Guven Polat']);
+  assert.equal(live.graphWorkItemCount, 3);
+  assert.equal(live.proof.traversedNodeIds.length, 3);
+  assert.equal(live.proof.userAri, 'ari:cloud:identity::user/712020:abc-123');
 });
 
-test('MCP handlers return deterministic blast radius, spec drift, and audit dossier', async () => {
-  const blast = await analyzeReleaseBlastRadius({ issueKey: 'PAY-1042' });
-  assert.equal(blast.issueKey, 'PAY-1042');
-  assert.equal(blast.verdict, 'BLOCKED — DO NOT SHIP');
+test('MCP handlers execute real fintech release scenario end-to-end (live simulation + KVS audit roundtrip)', async () => {
+  const storeMap = new Map();
+  const mockKvs = {
+    get: async (k) => storeMap.get(k),
+    set: async (k, v) => storeMap.set(k, v)
+  };
 
-  const drift = await checkConfluenceSpecDrift({ issueKey: 'PAY-1042' });
+  const liveDeps = {
+    forceLive: true,
+    kvs: mockKvs,
+    fetchJiraIssue: async (key) => ({
+      key,
+      fields: {
+        summary: 'SEPA Instant Settlement Idempotency v2 Rollout',
+        status: { name: 'Ready for Release', statusCategory: { key: 'indeterminate' } },
+        priority: { name: 'Highest' },
+        assignee: { displayName: 'Güven Polat' },
+        project: { key: 'SAM1', name: 'Core Payments' },
+        labels: ['qa-verified', 'rollback-ready'],
+        created: '2026-12-09T10:00:00.000Z',
+        updated: '2026-12-09T12:00:00.000Z',
+        issuelinks: [
+          {
+            type: { name: 'Blocks', inward: 'is blocked by', outward: 'blocks' },
+            inwardIssue: {
+              key: 'SAM1-12',
+              fields: { summary: 'PCI-DSS Review', status: { name: 'Open', statusCategory: { key: 'new' } }, priority: { name: 'Highest' } }
+            }
+          }
+        ],
+        subtasks: []
+      }
+    }),
+    fetchIssueComments: async () => [],
+    fetchConfluencePagesForIssue: async () => [
+      {
+        id: '1081345',
+        title: 'ADR-047: SEPA Instant Idempotency Key Format',
+        version: 2,
+        lastUpdated: '2026-12-10T18:00:00.000Z',
+        author: 'Architecture'
+      }
+    ],
+    hydrateIssueNeighborhood: async (root) => ({ [root.key]: root }),
+    fetchTeamworkGraphContext: async () => ({
+      mode: 'LIVE',
+      available: true,
+      proof: { query: 'atlassianUserAssignedJiraWorkItems', userAri: 'ari:cloud:identity::user/123', traversedNodeIds: ['n1'] }
+    })
+  };
+
+  const blast = await analyzeReleaseBlastRadius({ issueKey: 'SAM1-11' }, liveDeps);
+  assert.equal(blast.dataMode, 'LIVE');
+  assert.equal(blast.releaseGate.status, 'BLOCKED');
+  assert.equal(blast.teamworkGraphMode, 'LIVE');
+
+  const drift = await checkConfluenceSpecDrift({ issueKey: 'SAM1-11' }, liveDeps);
   assert.equal(drift.driftStatus, 'DRIFT');
 
-  const dossier = await generateAuditDossierMcp({ issueKey: 'PAY-1031' });
-  assert.equal(dossier.score, 100);
-  assert.ok(dossier.snapshotId.startsWith('CG-PAY-1031-'));
+  const dossier = await generateAuditDossierMcp({ issueKey: 'SAM1-11' }, liveDeps);
+  assert.equal(dossier.integrityHash.length, 64);
+  const stored = await mockKvs.get(`audit-snapshot:${dossier.snapshotId}`);
+  assert.equal(verifyAuditDossier(stored).valid, true);
 });

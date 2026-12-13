@@ -2,18 +2,19 @@ import { route } from '@forge/api';
 
 /**
  * Teamwork Graph Enrichment Layer (Atlassian Forge requestTeamworkGraph).
- * Queries live organizational context via curated Teamwork Graph queries when available,
- * and gracefully falls back to Jira component/project ownership without blocking core checks.
+ * Standardized states: LIVE | FALLBACK | SANDBOX
  */
 
 export async function fetchTeamworkGraphContext({ apiClient, issueKey, fallbackTeams = [] }) {
   if (!apiClient || typeof apiClient.asUser !== 'function') {
     return {
+      mode: 'FALLBACK',
       source: 'deterministic-fallback',
       available: false,
       relatedPeople: [],
       teams: fallbackTeams,
-      note: 'Running outside live Teamwork Graph tenant; using Jira component ownership.'
+      proof: null,
+      note: 'Running outside live Teamwork Graph runtime; using Jira component ownership.'
     };
   }
 
@@ -21,10 +22,12 @@ export async function fetchTeamworkGraphContext({ apiClient, issueKey, fallbackT
     const userClient = apiClient.asUser();
     if (typeof userClient.requestTeamworkGraph !== 'function') {
       return {
+        mode: 'FALLBACK',
         source: 'deterministic-fallback',
         available: false,
         relatedPeople: [],
         teams: fallbackTeams,
+        proof: null,
         note: 'requestTeamworkGraph not exposed by current runtime.'
       };
     }
@@ -42,10 +45,12 @@ export async function fetchTeamworkGraphContext({ apiClient, issueKey, fallbackT
 
     if (!accountId) {
       return {
+        mode: 'FALLBACK',
         source: 'deterministic-fallback',
         available: false,
         relatedPeople: [],
         teams: fallbackTeams,
+        proof: null,
         note: 'Could not resolve user ARI for Teamwork Graph query.'
       };
     }
@@ -71,10 +76,12 @@ export async function fetchTeamworkGraphContext({ apiClient, issueKey, fallbackT
     if (rawResponse && typeof rawResponse.json === 'function') {
       if (!rawResponse.ok) {
         return {
+          mode: 'FALLBACK',
           source: 'deterministic-fallback',
           available: false,
           relatedPeople: [],
           teams: fallbackTeams,
+          proof: null,
           note: `Teamwork Graph returned HTTP ${rawResponse.status} for ${issueKey}; fell back to Jira components.`
         };
       }
@@ -83,10 +90,12 @@ export async function fetchTeamworkGraphContext({ apiClient, issueKey, fallbackT
 
     if (payload?.errors?.length) {
       return {
+        mode: 'FALLBACK',
         source: 'deterministic-fallback',
         available: false,
         relatedPeople: [],
         teams: fallbackTeams,
+        proof: null,
         note: `Teamwork Graph fallback (${payload.errors[0].message || 'unavailable on tenant'}).`
       };
     }
@@ -94,21 +103,31 @@ export async function fetchTeamworkGraphContext({ apiClient, issueKey, fallbackT
     const edges = payload?.data?.atlassianUserAssignedJiraWorkItems?.edges || [];
     const graphNodeIds = edges.map((e) => e?.node?.id).filter(Boolean);
     const people = displayName ? [displayName] : [];
+    const verifiedAt = new Date().toISOString();
 
     return {
+      mode: 'LIVE',
       source: 'teamwork-graph-live',
       available: true,
       relatedPeople: people,
       graphWorkItemCount: graphNodeIds.length,
       teams: fallbackTeams,
+      proof: {
+        query: 'atlassianUserAssignedJiraWorkItems',
+        userAri,
+        traversedNodeIds: graphNodeIds,
+        verifiedAt
+      },
       note: `Live Teamwork Graph connected (${graphNodeIds.length} assigned Jira work item node(s) traversed via TWG).`
     };
   } catch (err) {
     return {
+      mode: 'FALLBACK',
       source: 'deterministic-fallback',
       available: false,
       relatedPeople: [],
       teams: fallbackTeams,
+      proof: null,
       note: `Teamwork Graph unavailable (${err.message}); using Jira component ownership.`
     };
   }

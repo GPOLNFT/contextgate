@@ -204,16 +204,7 @@ export function computeConfidenceScore({ rootIssue, blastGraph, confluencePages 
   p5Earned = Math.max(0, p5Earned);
 
   const score = p1Earned + p2Earned + p3Earned + p4Earned + p5Earned;
-
-  let verdict = 'READY TO SHIP';
-  let verdictTone = 'success';
-  if (score < 60 || m.openBlockerCount > 0) {
-    verdict = 'BLOCKED — DO NOT SHIP';
-    verdictTone = 'danger';
-  } else if (score < 85) {
-    verdict = 'CONDITIONAL HOLD';
-    verdictTone = 'warning';
-  }
+  const scoreTier = score >= 85 ? 'HIGH' : (score >= 60 ? 'MODERATE' : 'LOW');
 
   const pillars = [
     {
@@ -310,15 +301,89 @@ export function computeConfidenceScore({ rootIssue, blastGraph, confluencePages 
       : [])
   ];
 
+  const releaseGate = evaluateReleaseGate({
+    score,
+    openBlockers: blastGraph.openBlockers,
+    driftReport,
+    missingEvidence
+  });
+
   return {
     score,
     maxScore: 100,
-    verdict,
-    verdictTone,
+    scoreTier,
+    releaseGate,
+    verdict: releaseGate.label,
+    verdictTone: releaseGate.tone,
     criticalRiskCount: missingEvidence.filter((e) => e.severity === 'CRITICAL' || e.severity === 'HIGH').length,
     pillars,
     driftReport,
     missingEvidence,
-    formulaNote: 'Deterministic weighted sum: Blockers (30) + Governance (25) + Spec Alignment (20) + Rollback & QA Evidence (15) + Subtask Hygiene (10).'
+    formulaNote: 'Confidence Score (0–100) measures evidence completeness; Release Gate enforces hard blocker & spec-drift rules independently.'
+  };
+}
+
+/**
+ * Evaluates hard policy release gate rules independently of the numeric Confidence Score.
+ * Even a high-scoring release (e.g. 88/100) is BLOCKED if an open blocker exists.
+ */
+export function evaluateReleaseGate({ score, openBlockers = [], driftReport = {}, missingEvidence = [] }) {
+  const triggeredRules = [];
+
+  if (openBlockers.length > 0) {
+    triggeredRules.push({
+      ruleId: 'GATE-G1',
+      severity: 'BLOCKED',
+      reason: `${openBlockers.length} open blocking issue(s): ${openBlockers.map((b) => b.key).join(', ')}`
+    });
+  }
+
+  if (driftReport.status === 'DRIFT') {
+    triggeredRules.push({
+      ruleId: 'GATE-G2',
+      severity: 'HOLD',
+      reason: 'Confluence technical specification changed after Jira development activity.'
+    });
+  }
+
+  if (score < 60) {
+    triggeredRules.push({
+      ruleId: 'GATE-G3',
+      severity: 'BLOCKED',
+      reason: `Confidence Score (${score}/100) is below minimum threshold (60).`
+    });
+  } else if (score < 85) {
+    triggeredRules.push({
+      ruleId: 'GATE-G3',
+      severity: 'HOLD',
+      reason: `Confidence Score (${score}/100) is below auto-pass threshold (85).`
+    });
+  }
+
+  const hasBlockedRule = triggeredRules.some((r) => r.severity === 'BLOCKED');
+  const hasHoldRule = triggeredRules.some((r) => r.severity === 'HOLD');
+
+  let status = 'PASS';
+  let label = 'READY TO SHIP';
+  let tone = 'success';
+
+  if (hasBlockedRule) {
+    status = 'BLOCKED';
+    label = 'BLOCKED — DO NOT SHIP';
+    tone = 'danger';
+  } else if (hasHoldRule) {
+    status = 'HOLD';
+    label = 'CONDITIONAL HOLD';
+    tone = 'warning';
+  }
+
+  return {
+    status,
+    label,
+    tone,
+    triggeredRules,
+    summary: triggeredRules.length === 0
+      ? 'All deterministic release gate rules passed (0 blockers, aligned specs, score >= 85).'
+      : triggeredRules.map((r) => `[${r.ruleId}] ${r.reason}`).join(' | ')
   };
 }

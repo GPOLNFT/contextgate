@@ -154,6 +154,33 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
       }
     }
 
+    // 1b. Traverse parent / Epic link if present
+    if (fields.parent?.key) {
+      const parentKey = fields.parent.key;
+      const existingParent = visited.get(parentKey);
+      const pairKey = [key, parentKey].sort().join('<->');
+      if (!(existingParent && existingParent.depth <= depth && pairKeys.has(pairKey))) {
+        const hydratedParent = allIssues[parentKey] || fields.parent;
+        addNode(hydratedParent, depth + 1, 'parent');
+        pairKeys.add(pairKey);
+        const edgeId = `${key}->${parentKey}:parent`;
+        if (!edgeKeys.has(edgeId)) {
+          edgeKeys.add(edgeId);
+          edges.push({
+            id: edgeId,
+            source: key,
+            target: parentKey,
+            relation: 'belongs to',
+            isBlocker: false,
+            isCrossProject: (key.split('-')[0] !== parentKey.split('-')[0])
+          });
+        }
+        if (!existingParent || depth + 1 < existingParent.depth) {
+          queue.push({ key: parentKey, depth: depth + 1 });
+        }
+      }
+    }
+
     // 2. Traverse subtasks
     const subtasks = Array.isArray(fields.subtasks) ? fields.subtasks : [];
     for (const sub of subtasks) {
@@ -185,6 +212,8 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
   );
   const openCriticalDownstream = nonRootNodes.filter((n) => !n.isDone && n.isCritical);
 
+  const maxDepthReached = nodes.reduce((maxD, n) => Math.max(maxD, n.depth || 0), 0);
+
   return {
     rootKey: rootIssue.key,
     nodes,
@@ -192,6 +221,7 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
     metrics: {
       totalNodes: nodes.length,
       totalEdges: edges.length,
+      maxDepthReached,
       directNeighbors: nonRootNodes.filter((n) => n.depth === 1).length,
       transitiveNodes: nonRootNodes.filter((n) => n.depth > 1).length,
       openBlockerCount: openBlockers.length,

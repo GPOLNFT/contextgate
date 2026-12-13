@@ -1,10 +1,59 @@
 import { createHash } from 'node:crypto';
 
 /**
- * Generates an immutable, deterministic Fintech Change & Audit Dossier.
+ * Recursively sorts object keys for canonical deterministic JSON hashing.
  */
-export function createAuditDossier({ rootIssue, blastGraph, confidence, actor = 'ContextGate Engine', mode = 'live' }) {
-  const generatedAt = new Date().toISOString();
+export function canonicalStringify(value) {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalStringify(item)).join(',')}]`;
+  }
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalStringify(value[k])}`).join(',')}}`;
+}
+
+export function buildCanonicalAuditPayload(dossier) {
+  return {
+    issueKey: dossier.issueKey,
+    summary: dossier.summary,
+    projectKey: dossier.projectKey,
+    mode: dossier.mode,
+    actor: dossier.actor,
+    generatedAt: dossier.generatedAt,
+    score: dossier.score,
+    scoreTier: dossier.scoreTier,
+    releaseGate: dossier.releaseGate,
+    verdict: dossier.verdict,
+    criticalRiskCount: dossier.criticalRiskCount,
+    blastMetrics: dossier.blastMetrics,
+    pillars: dossier.pillars,
+    confluenceSpecs: dossier.confluenceSpecs,
+    missingEvidence: dossier.missingEvidence,
+    teamworkGraphProof: dossier.teamworkGraphProof || null
+  };
+}
+
+export function computeCanonicalSha256(canonicalPayload) {
+  return createHash('sha256')
+    .update(canonicalStringify(canonicalPayload))
+    .digest('hex')
+    .toUpperCase();
+}
+
+/**
+ * Generates an immutable, cryptographically verifiable Fintech Change & Audit Dossier.
+ */
+export function createAuditDossier({
+  rootIssue,
+  blastGraph,
+  confidence,
+  teamworkContext = null,
+  actor = 'ContextGate Engine',
+  mode = 'live',
+  generatedAt = new Date().toISOString()
+}) {
   const payload = {
     issueKey: rootIssue.key,
     summary: rootIssue.fields?.summary || rootIssue.key,
@@ -13,6 +62,12 @@ export function createAuditDossier({ rootIssue, blastGraph, confidence, actor = 
     actor,
     generatedAt,
     score: confidence.score,
+    scoreTier: confidence.scoreTier || (confidence.score >= 85 ? 'HIGH' : (confidence.score >= 60 ? 'MODERATE' : 'LOW')),
+    releaseGate: confidence.releaseGate || {
+      status: confidence.verdictTone === 'success' ? 'PASS' : (confidence.verdictTone === 'warning' ? 'HOLD' : 'BLOCKED'),
+      label: confidence.verdict,
+      summary: confidence.verdict
+    },
     verdict: confidence.verdict,
     criticalRiskCount: confidence.criticalRiskCount,
     blastMetrics: blastGraph.metrics,
@@ -31,28 +86,45 @@ export function createAuditDossier({ rootIssue, blastGraph, confidence, actor = 
       lastUpdated: p.lastUpdated,
       driftState: p.driftState
     })),
-    missingEvidence: confidence.missingEvidence
+    missingEvidence: confidence.missingEvidence,
+    teamworkGraphProof: teamworkContext?.proof || null
   };
 
-  const digest = createHash('sha256')
-    .update(JSON.stringify({ ...payload, generatedAt: 'deterministic-content' }))
-    .digest('hex')
-    .slice(0, 16)
-    .toUpperCase();
-
-  const snapshotId = `CG-${rootIssue.key}-${digest}`;
-
-  const markdown = buildAuditMarkdown(snapshotId, payload);
+  const canonicalPayload = buildCanonicalAuditPayload(payload);
+  const integrityHash = computeCanonicalSha256(canonicalPayload);
+  const snapshotId = `CG-${rootIssue.key}-${integrityHash.slice(0, 12)}`;
+  const markdown = buildAuditMarkdown(snapshotId, integrityHash, payload);
 
   return {
     snapshotId,
-    integrityHash: digest,
+    hashAlgorithm: 'SHA-256',
+    integrityHash,
     ...payload,
     markdown
   };
 }
 
-function buildAuditMarkdown(snapshotId, data) {
+/**
+ * Recomputes canonical SHA-256 over a stored or exported Audit Dossier to detect tampering.
+ */
+export function verifyAuditDossier(dossier) {
+  if (!dossier || !dossier.integrityHash) {
+    return { valid: false, algorithm: 'SHA-256', reason: 'Missing dossier or integrityHash' };
+  }
+  const canonicalPayload = buildCanonicalAuditPayload(dossier);
+  const recomputedHash = computeCanonicalSha256(canonicalPayload);
+  const valid = recomputedHash === String(dossier.integrityHash).toUpperCase();
+  return {
+    valid,
+    algorithm: 'SHA-256',
+    snapshotId: dossier.snapshotId,
+    expectedHash: String(dossier.integrityHash).toUpperCase(),
+    recomputedHash,
+    reason: valid ? 'Canonical SHA-256 signature verified intact.' : 'Hash mismatch: dossier content was altered.'
+  };
+}
+
+function buildAuditMarkdown(snapshotId, integrityHash, data) {
   const lines = [
     `# ContextGate Change & Release Audit Dossier`,
     ``,
@@ -60,31 +132,40 @@ function buildAuditMarkdown(snapshotId, data) {
     `- **Change / Ticket:** \`${data.issueKey}\` — ${data.summary}`,
     `- **Generated At (UTC):** ${data.generatedAt}`,
     `- **Data Mode:** ${data.mode.toUpperCase()}`,
-    `- **Release Confidence Score:** **${data.score}/100** (${data.verdict})`,
-    `- **Integrity Hash (SHA-256 prefix):** \`${snapshotId.split('-').pop()}\``,
+    `- **Confidence Score:** **${data.score}/100** (${data.scoreTier})`,
+    `- **Release Gate:** **${data.releaseGate.status}** (${data.verdict})`,
+    `- **SHA-256 Integrity Hash:** \`${integrityHash}\``,
     ``,
     `> *Note: This dossier records deterministic Jira/Confluence dependency and governance traceability evidence. It supports internal change review and audit readiness and does not constitute legal or regulatory certification.*`,
     ``,
-    `## 1. Blast Radius Summary`,
-    `- **Impacted Work Items:** ${data.blastMetrics.totalNodes} (${data.blastMetrics.directNeighbors} direct, ${data.blastMetrics.transitiveNodes} transitive)`,
+    `## 1. Release Gate Evaluation`,
+    `- ${data.releaseGate.summary || data.verdict}`,
+    ``,
+    `## 2. Blast Radius Summary`,
+    `- **Impacted Work Items:** ${data.blastMetrics.totalNodes} (Max depth ${data.blastMetrics.maxDepthReached || 1}; ${data.blastMetrics.directNeighbors} direct, ${data.blastMetrics.transitiveNodes} transitive)`,
     `- **Impacted Teams / Components:** ${data.blastMetrics.impactedTeams.join(', ')}`,
     `- **Cross-Project Footprint:** ${data.blastMetrics.crossProjectCount > 0 ? data.blastMetrics.crossProjectKeys.join(', ') : 'Single Project'}`,
     `- **Open Blockers:** ${data.blastMetrics.openBlockerCount}`,
     ``,
-    `## 2. Explainable Confidence Breakdown`,
+    `## 3. Explainable Confidence Breakdown`,
     `| Pillar | Score | Status | Rationale |`,
     `| :--- | :---: | :---: | :--- |`,
     ...data.pillars.map((p) => `| ${p.label} | ${p.earned}/${p.max} | ${p.status.toUpperCase()} | ${p.rationale} |`),
     ``,
-    `## 3. Confluence Specification Traceability`,
+    `## 4. Confluence Specification Traceability`,
     ...(data.confluenceSpecs.length === 0
       ? [`- No Confluence technical specification or ADR linked.`]
       : data.confluenceSpecs.map((s) => `- **${s.title}** (v${s.version}, updated ${s.lastUpdated || 'N/A'}) — \`${s.driftState}\``)),
     ``,
-    `## 4. Actionable Gates & Missing Evidence`,
+    `## 5. Actionable Gates & Missing Evidence`,
     ...(data.missingEvidence.length === 0
       ? [`- All deterministic gates satisfied. Ready for controlled release.`]
-      : data.missingEvidence.map((m) => `- **[${m.severity}] ${m.category}:** ${m.message} *(Ref: ${m.ref})*`))
+      : data.missingEvidence.map((m) => `- **[${m.severity}] ${m.category}:** ${m.message} *(Ref: ${m.ref})*`)),
+    ``,
+    `## 6. Teamwork Graph Proof`,
+    ...(data.teamworkGraphProof
+      ? [`- Query: \`${data.teamworkGraphProof.query}\` | User ARI: \`${data.teamworkGraphProof.userAri}\` | Nodes Traversed: ${data.teamworkGraphProof.traversedNodeIds.length}`]
+      : [`- Teamwork Graph live query not attached in current mode.`])
   ];
 
   return lines.join('\n');
