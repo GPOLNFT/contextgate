@@ -45,6 +45,7 @@ test('buildBlastRadiusGraph handles cyclic issue links safely without infinite l
 
   const graph = buildBlastRadiusGraph(a, { 'PAY-1': a, 'PAY-2': b }, 4);
   assert.equal(graph.metrics.totalNodes, 2);
+  assert.equal(graph.metrics.totalEdges, 1, 'Bidirectional Jira link should render once without reverse overlap');
 });
 
 test('computeConfidenceScore produces explainable blocked verdict for PAY-1042 with spec drift', () => {

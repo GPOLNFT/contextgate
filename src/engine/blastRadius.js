@@ -68,6 +68,7 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
   const visited = new Map();
   const edges = [];
   const edgeKeys = new Set();
+  const pairKeys = new Set();
   const queue = [{ key: rootIssue.key, depth: 0 }];
 
   const addNode = (issue, depth, role = 'impacted') => {
@@ -121,10 +122,19 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
       if (!norm?.target?.key) continue;
 
       const targetKey = norm.target.key;
+      const existingTarget = visited.get(targetKey);
+      const pairKey = [key, targetKey].sort().join('<->');
+
+      // Skip reverse mirror of an already-traversed Jira link back to a shallower/equal node
+      if (existingTarget && existingTarget.depth <= depth && pairKeys.has(pairKey)) {
+        continue;
+      }
+
       const hydratedTarget = allIssues[targetKey] || norm.target;
       const role = norm.isBlockerOnSource && depth === 0 ? 'blocker' : 'impacted';
 
       addNode(hydratedTarget, depth + 1, role);
+      pairKeys.add(pairKey);
 
       const edgeId = `${key}->${targetKey}:${norm.relation}`;
       if (!edgeKeys.has(edgeId)) {
@@ -139,7 +149,7 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
         });
       }
 
-      if (!visited.has(targetKey) || depth + 1 <= visited.get(targetKey).depth) {
+      if (!existingTarget || depth + 1 < existingTarget.depth) {
         queue.push({ key: targetKey, depth: depth + 1 });
       }
     }
