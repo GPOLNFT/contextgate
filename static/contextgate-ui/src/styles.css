@@ -258,6 +258,7 @@ button {
 }
 
 .card {
+  min-width: 0;
   background: linear-gradient(180deg, rgba(19, 28, 49, 0.45), var(--surface) 45%);
   border: 1px solid var(--border);
   border-radius: 14px;
