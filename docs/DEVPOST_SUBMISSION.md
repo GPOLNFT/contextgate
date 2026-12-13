@@ -50,4 +50,4 @@ In regulated industries like fintech, payments, and banking infrastructure, ship
 1. Install ContextGate using the **Forge Production Distribution Link** onto a Jira + Confluence Cloud site.
 2. Open any Jira project → click **ContextGate** in the project navigation (or open any Jira issue → **ContextGate Release Check** panel).
 3. Inspect live Jira issues directly, or click **Load Fintech Sandbox** in the top bar to evaluate a full multi-project fintech payment scenario (`PAY-1042` blocked at 63/100 with `SEC-318` blocker & `SPEC_DRIFT_DETECTED`, `PAY-1039` at 92/100, `PAY-1031` ready at 100/100).
-4. Click **Generate Audit Dossier** to generate and store an immutable SHA-256 snapshot in Forge KVS, then download or copy the `.md` dossier.
+4. Click **Generate Audit Dossier** to generate and store a tamper-evident SHA-256 snapshot in Forge KVS, verify its hash with **Verify SHA-256**, and download or copy the `.md` dossier.
