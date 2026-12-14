@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBlastRadiusGraph } from '../src/engine/blastRadius.js';
 import { computeConfidenceScore, evaluateConfluenceDrift, evaluateReleaseGate } from '../src/engine/confidenceEngine.js';
-import { createAuditDossier, verifyAuditDossier } from '../src/engine/auditReport.js';
+import { createAuditDossier, verifyAuditDossier, buildCanonicalAuditPayload, computeCanonicalSha256 } from '../src/engine/auditReport.js';
 import { fetchTeamworkGraphContext } from '../src/engine/teamworkGraph.js';
 import {
   resolveAnalysisForMcp,
@@ -324,4 +324,25 @@ test('generateAuditDossierMcp defaults omitted deps safely without TypeError whe
   assert.equal(res.integrityHash.length, 64);
   assert.equal(res.persisted, false);
   assert.match(res.snapshotId, /^CG-PAY-1042-/);
+});
+
+test('verifyAuditDossier validates legacy v1 userAri snapshots while still rejecting tampering', () => {
+  const root = FINTECH_DEMO_ISSUES['PAY-1031'];
+  const blastGraph = buildBlastRadiusGraph(root, FINTECH_DEMO_ISSUES, 2);
+  const confidence = computeConfidenceScore({
+    rootIssue: root,
+    blastGraph,
+    confluencePages: FINTECH_DEMO_CONFLUENCE['PAY-1031'],
+    approvals: FINTECH_DEMO_APPROVALS['PAY-1031']
+  });
+  const base = createAuditDossier({ rootIssue: root, blastGraph, confidence, mode: 'LIVE', generatedAt: '2026-12-10T00:00:00.000Z' });
+  const legacyProof = { query: 'atlassianUserAssignedJiraWorkItems', userAri: 'ari:cloud:identity::user/legacy-1', traversedNodeIds: ['n1'] };
+  const legacyPayload = { ...buildCanonicalAuditPayload(base), teamworkGraphProof: legacyProof };
+  const legacyDossier = {
+    ...base,
+    teamworkGraphProof: legacyProof,
+    integrityHash: computeCanonicalSha256(legacyPayload)
+  };
+  assert.equal(verifyAuditDossier(legacyDossier).valid, true);
+  assert.equal(verifyAuditDossier({ ...legacyDossier, score: 50 }).valid, false);
 });

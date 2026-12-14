@@ -25,6 +25,6 @@
   *"With one click, ContextGate generates a deterministic SHA-256 change traceability dossier and persists the snapshot in Forge KVS storage—giving engineering and audit teams verifiable proof of every gate checked at release time."*
 
 ## Shot 5 (3:05 – 3:45) · Teamwork Graph & Atlassian Rovo MCP
-- **Visual:** Show the **Teamwork Graph Context** and **Atlassian Rovo MCP Server** cards, plus briefly show `manifest.yml` (`rovo:mcp`, `action`, `read:graph:*`) and `npm test` (`11/11 passing`) or `Runs on Atlassian` deploy output.
+- **Visual:** Show the **Teamwork Graph Context** and **Atlassian Rovo MCP Server** cards, plus briefly show `manifest.yml` (`rovo:mcp`, `action`, `read:graph:*`) and `npm test` (`12/12 passing`) or `Runs on Atlassian` deploy output.
 - **Narration:**  
   *"Under the hood, ContextGate enriches team ownership via Atlassian's Teamwork Graph API and exposes three deterministic tools via Rovo MCP—allowing external AI agents to pull verified blast-radius, spec-drift, and audit snapshots in one call. Built on Atlassian Forge, Runs on Atlassian eligible, zero external API keys. Build with context. Ship with confidence."*

@@ -48,7 +48,7 @@ In fintech, payments, and regulated engineering, marking a Jira ticket "Done" do
 - [`src/mcpHandlers.js`](src/mcpHandlers.js) — `rovo:mcp` action handlers.
 - [`src/resolvers.js`](src/resolvers.js) — 2-hop Jira REST v3 + Confluence v2 + Forge KVS resolvers + **Fintech Sandbox Mode** (`PAY-1042`, `PAY-1039`, `PAY-1031`).
 - [`static/contextgate-ui/`](static/contextgate-ui/) — React + Vite Forge Custom UI command center.
-- [`tests/engine.test.js`](tests/engine.test.js) — Unit tests (`node --test`, 11/11 passing).
+- [`tests/engine.test.js`](tests/engine.test.js) — Unit tests (`node --test`, 12/12 passing).
 
 ---
 

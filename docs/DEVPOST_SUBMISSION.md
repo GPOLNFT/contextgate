@@ -41,7 +41,7 @@ In regulated industries like fintech, payments, and banking infrastructure, ship
 
 ## How We Built It
 - **Platform:** Atlassian Forge (`nodejs24.x`, Custom UI React + Vite, `@forge/api`, `@forge/resolver`, `@forge/kvs`, `@forge/bridge`).
-- **Pure Deterministic Engine:** Modular ES modules (`src/engine/`) tested with `node --test` (9/9 unit tests passing) with zero external API keys or LLM token overhead.
+- **Pure Deterministic Engine:** Modular ES modules (`src/engine/`) tested with `node --test` (12/12 unit tests passing) with zero external API keys or LLM token overhead.
 - **Built-in Fintech Sandbox Mode:** Allows instant evaluation of a multi-project SEPA Instant Settlement scenario (`PAY-1042`, `PAY-1039`, `PAY-1031`) alongside live Jira + Confluence data.
 
 ---

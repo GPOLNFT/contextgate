@@ -128,13 +128,28 @@ export function verifyAuditDossier(dossier) {
   }
   const canonicalPayload = buildCanonicalAuditPayload(dossier);
   const recomputedHash = computeCanonicalSha256(canonicalPayload);
-  const valid = recomputedHash === String(dossier.integrityHash).toUpperCase();
+  const expected = String(dossier.integrityHash).toUpperCase();
+  let valid = recomputedHash === expected;
+  let verifiedHash = recomputedHash;
+
+  // Preserve backward verification for pre-v2 KVS snapshots that hashed raw teamworkGraphProof.userAri
+  if (!valid && dossier.teamworkGraphProof?.userAri && !dossier.teamworkGraphProof?.userAriHash) {
+    const legacyHash = computeCanonicalSha256({
+      ...canonicalPayload,
+      teamworkGraphProof: dossier.teamworkGraphProof
+    });
+    if (legacyHash === expected) {
+      valid = true;
+      verifiedHash = legacyHash;
+    }
+  }
+
   return {
     valid,
     algorithm: 'SHA-256',
     snapshotId: dossier.snapshotId,
-    expectedHash: String(dossier.integrityHash).toUpperCase(),
-    recomputedHash,
+    expectedHash: expected,
+    recomputedHash: verifiedHash,
     reason: valid ? 'Canonical SHA-256 signature verified intact.' : 'Hash mismatch: dossier content was altered.'
   };
 }

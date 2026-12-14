@@ -128,8 +128,8 @@ export async function generateAuditDossierMcp(payload, deps = {}) {
     await store.set('audit-snapshots-index', updated);
     await store.set(`audit-snapshot:${dossier.snapshotId}`, dossier);
     persisted = true;
-  } catch {
-    // Allow offline unit tests without Forge runtime
+  } catch (err) {
+    console.warn('ContextGate MCP KVS persist skipped:', err?.message || String(err));
   }
 
   return {
