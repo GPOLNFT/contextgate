@@ -289,7 +289,7 @@ export default function App() {
             <div className="eyebrow">CONFIDENCE SCORE ({confidence.scoreTier || 'EXPLAINABLE'}) vs RELEASE GATE</div>
             <div className="gate-row">
               <span className={`verdict-badge tone-${gate.tone}`}>
-                GATE: {gate.status} — {gate.label}
+                GATE: {gate.label}
               </span>
             </div>
             <p className="kpi-note">
@@ -301,12 +301,12 @@ export default function App() {
         </div>
 
         <div className="card kpi-stat card-accent-info">
-          <div className="eyebrow">BLAST-RADIUS FOOTPRINT (MAX DEPTH {blastGraph.metrics.maxDepthReached || 1})</div>
+          <div className="eyebrow">IMPACTED WORK ITEMS (MAX DEPTH {blastGraph.metrics.maxDepthReached || 1})</div>
           <div className="stat-row">
-            <div className="stat-big">{blastGraph.metrics.totalNodes}</div>
+            <div className="stat-big">{blastGraph.metrics.impactedNodes ?? Math.max(0, (blastGraph.metrics.totalNodes || 1) - 1)}</div>
             <div className="stat-meta">
-              <div><strong>{blastGraph.metrics.directNeighbors}</strong> direct links · <strong>{blastGraph.metrics.transitiveNodes}</strong> ripple nodes</div>
-              <div><strong>{blastGraph.metrics.impactedTeamCount}</strong> impacted teams · <strong>{blastGraph.metrics.crossProjectCount}</strong> cross-project</div>
+              <div><strong>{blastGraph.metrics.directNeighbors}</strong> direct links · <strong>{blastGraph.metrics.transitiveNodes}</strong> ripple nodes <span className="muted">(+ root {issue.key})</span></div>
+              <div><strong>{blastGraph.metrics.impactedTeamCount}</strong> teams / components · <strong>{blastGraph.metrics.crossProjectCount}</strong> cross-project</div>
             </div>
           </div>
           <div className="chip-row">
@@ -478,7 +478,7 @@ export default function App() {
               <p className="panel-sub">Live organizational graph via <span className="mono">requestTeamworkGraph()</span>.</p>
             </div>
             <span className={`drift-pill ${twgMode === 'LIVE' ? 'drift-ALIGNED' : (twgMode === 'SANDBOX' ? 'drift-SANDBOX' : 'drift-STALE')}`}>
-              {twgMode === 'LIVE' ? 'LIVE GRAPH' : (twgMode === 'SANDBOX' ? 'SANDBOX' : 'FALLBACK')}
+              {twgMode === 'LIVE' ? 'LIVE GRAPH' : (twgMode === 'SANDBOX' ? 'SANDBOX · DEMO PERSONAS' : 'FALLBACK')}
             </span>
           </div>
           <div className="ecosystem-body">

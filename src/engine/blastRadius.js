@@ -131,7 +131,7 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
       }
 
       const hydratedTarget = allIssues[targetKey] || norm.target;
-      const role = norm.isBlockerOnSource && depth === 0 ? 'blocker' : 'impacted';
+      const role = norm.isBlockerOnSource ? 'blocker' : 'impacted';
 
       addNode(hydratedTarget, depth + 1, role);
       pairKeys.add(pairKey);
@@ -220,6 +220,7 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
     edges,
     metrics: {
       totalNodes: nodes.length,
+      impactedNodes: nonRootNodes.length,
       totalEdges: edges.length,
       maxDepthReached,
       directNeighbors: nonRootNodes.filter((n) => n.depth === 1).length,

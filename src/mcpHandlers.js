@@ -60,7 +60,7 @@ export async function resolveAnalysisForMcp(issueKey, deps = {}) {
   return { mode: 'LIVE', rootIssue, blastGraph, confidence, teamworkContext };
 }
 
-export async function analyzeReleaseBlastRadius(payload, deps) {
+export async function analyzeReleaseBlastRadius(payload, deps = {}) {
   const issueKey = payload?.issueKey || 'PAY-1042';
   const { mode, rootIssue, blastGraph, confidence, teamworkContext } = await resolveAnalysisForMcp(issueKey, deps);
 
@@ -82,7 +82,7 @@ export async function analyzeReleaseBlastRadius(payload, deps) {
   };
 }
 
-export async function checkConfluenceSpecDrift(payload, deps) {
+export async function checkConfluenceSpecDrift(payload, deps = {}) {
   const issueKey = payload?.issueKey || 'PAY-1042';
   const { mode, rootIssue, confidence } = await resolveAnalysisForMcp(issueKey, deps);
 
@@ -96,7 +96,7 @@ export async function checkConfluenceSpecDrift(payload, deps) {
   };
 }
 
-export async function generateAuditDossierMcp(payload, deps) {
+export async function generateAuditDossierMcp(payload, deps = {}) {
   const issueKey = payload?.issueKey || 'PAY-1042';
   const { mode, rootIssue, blastGraph, confidence, teamworkContext } = await resolveAnalysisForMcp(issueKey, deps);
   const dossier = createAuditDossier({
@@ -108,8 +108,9 @@ export async function generateAuditDossierMcp(payload, deps) {
     mode
   });
 
+  let persisted = false;
   try {
-    const store = deps.kvs || kvs;
+    const store = deps?.kvs || kvs;
     const existing = (await store.get('audit-snapshots-index')) || [];
     const updated = [
       {
@@ -126,6 +127,7 @@ export async function generateAuditDossierMcp(payload, deps) {
     ].slice(0, 20);
     await store.set('audit-snapshots-index', updated);
     await store.set(`audit-snapshot:${dossier.snapshotId}`, dossier);
+    persisted = true;
   } catch {
     // Allow offline unit tests without Forge runtime
   }
@@ -135,6 +137,7 @@ export async function generateAuditDossierMcp(payload, deps) {
     snapshotId: dossier.snapshotId,
     hashAlgorithm: dossier.hashAlgorithm,
     integrityHash: dossier.integrityHash,
+    persisted,
     issueKey: dossier.issueKey,
     confidenceScore: dossier.score,
     releaseGate: dossier.releaseGate,

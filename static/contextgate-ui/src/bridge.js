@@ -106,7 +106,14 @@ function buildCanonicalPayloadFromAnalysis(analysis, generatedAt) {
       driftState: p.driftState
     })),
     missingEvidence: analysis.confidence.missingEvidence,
-    teamworkGraphProof: analysis.teamworkContext?.proof || null
+    teamworkGraphProof: analysis.teamworkContext?.proof
+      ? {
+          query: analysis.teamworkContext.proof.query,
+          userAriHash: analysis.teamworkContext.proof.userAriHash || null,
+          traversedNodeIds: analysis.teamworkContext.proof.traversedNodeIds || [],
+          verifiedAt: analysis.teamworkContext.proof.verifiedAt || null
+        }
+      : null
   };
 }
 
@@ -131,8 +138,8 @@ async function buildLocalAuditDossier(analysis) {
     `- ${payload.releaseGate.summary}`,
     ``,
     `## 2. Blast Radius Summary`,
-    `- **Impacted Work Items:** ${payload.blastMetrics.totalNodes} (Max depth ${payload.blastMetrics.maxDepthReached}; ${payload.blastMetrics.directNeighbors} direct, ${payload.blastMetrics.transitiveNodes} ripple)`,
-    `- **Impacted Teams:** ${payload.blastMetrics.impactedTeams.join(', ')}`,
+    `- **Impacted Work Items:** ${payload.blastMetrics.impactedNodes ?? Math.max(0, (payload.blastMetrics.totalNodes || 1) - 1)} downstream (+ root \`${payload.issueKey}\`; max depth ${payload.blastMetrics.maxDepthReached}; ${payload.blastMetrics.directNeighbors} direct, ${payload.blastMetrics.transitiveNodes} ripple)`,
+    `- **Impacted Teams / Components:** ${payload.blastMetrics.impactedTeams.join(', ')}`,
     `- **Cross-Project Footprint:** ${payload.blastMetrics.crossProjectKeys.join(', ') || 'Single Project'}`,
     `- **Open Blockers:** ${payload.blastMetrics.openBlockerCount}`,
     ``,

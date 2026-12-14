@@ -14,6 +14,21 @@ export function canonicalStringify(value) {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalStringify(value[k])}`).join(',')}}`;
 }
 
+export function sanitizeTeamworkGraphProof(proof) {
+  if (!proof) return null;
+  const userAriHash = proof.userAriHash || (
+    proof.userAri
+      ? createHash('sha256').update(String(proof.userAri)).digest('hex').slice(0, 16).toUpperCase()
+      : null
+  );
+  return {
+    query: proof.query,
+    userAriHash,
+    traversedNodeIds: proof.traversedNodeIds || [],
+    verifiedAt: proof.verifiedAt || null
+  };
+}
+
 export function buildCanonicalAuditPayload(dossier) {
   return {
     issueKey: dossier.issueKey,
@@ -31,7 +46,7 @@ export function buildCanonicalAuditPayload(dossier) {
     pillars: dossier.pillars,
     confluenceSpecs: dossier.confluenceSpecs,
     missingEvidence: dossier.missingEvidence,
-    teamworkGraphProof: dossier.teamworkGraphProof || null
+    teamworkGraphProof: sanitizeTeamworkGraphProof(dossier.teamworkGraphProof)
   };
 }
 
@@ -87,7 +102,7 @@ export function createAuditDossier({
       driftState: p.driftState
     })),
     missingEvidence: confidence.missingEvidence,
-    teamworkGraphProof: teamworkContext?.proof || null
+    teamworkGraphProof: sanitizeTeamworkGraphProof(teamworkContext?.proof)
   };
 
   const canonicalPayload = buildCanonicalAuditPayload(payload);
@@ -142,7 +157,7 @@ function buildAuditMarkdown(snapshotId, integrityHash, data) {
     `- ${data.releaseGate.summary || data.verdict}`,
     ``,
     `## 2. Blast Radius Summary`,
-    `- **Impacted Work Items:** ${data.blastMetrics.totalNodes} (Max depth ${data.blastMetrics.maxDepthReached || 1}; ${data.blastMetrics.directNeighbors} direct, ${data.blastMetrics.transitiveNodes} transitive)`,
+    `- **Impacted Work Items:** ${data.blastMetrics.impactedNodes ?? Math.max(0, (data.blastMetrics.totalNodes || 1) - 1)} downstream (+ root \`${data.issueKey}\`; max depth ${data.blastMetrics.maxDepthReached || 1}; ${data.blastMetrics.directNeighbors} direct, ${data.blastMetrics.transitiveNodes} transitive)`,
     `- **Impacted Teams / Components:** ${data.blastMetrics.impactedTeams.join(', ')}`,
     `- **Cross-Project Footprint:** ${data.blastMetrics.crossProjectCount > 0 ? data.blastMetrics.crossProjectKeys.join(', ') : 'Single Project'}`,
     `- **Open Blockers:** ${data.blastMetrics.openBlockerCount}`,
@@ -164,7 +179,7 @@ function buildAuditMarkdown(snapshotId, integrityHash, data) {
     ``,
     `## 6. Teamwork Graph Proof`,
     ...(data.teamworkGraphProof
-      ? [`- Query: \`${data.teamworkGraphProof.query}\` | User ARI: \`${data.teamworkGraphProof.userAri}\` | Nodes Traversed: ${data.teamworkGraphProof.traversedNodeIds.length}`]
+      ? [`- Query: \`${data.teamworkGraphProof.query}\` | User Ref (SHA-256): \`${data.teamworkGraphProof.userAriHash || 'redacted'}\` | Nodes Traversed: ${(data.teamworkGraphProof.traversedNodeIds || []).length}`]
       : [`- Teamwork Graph live query not attached in current mode.`])
   ];
 

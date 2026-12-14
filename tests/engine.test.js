@@ -259,6 +259,69 @@ test('MCP handlers execute real fintech release scenario end-to-end (live simula
 
   const dossier = await generateAuditDossierMcp({ issueKey: 'SAM1-11' }, liveDeps);
   assert.equal(dossier.integrityHash.length, 64);
+  assert.equal(dossier.persisted, true);
   const stored = await mockKvs.get(`audit-snapshot:${dossier.snapshotId}`);
   assert.equal(verifyAuditDossier(stored).valid, true);
+  assert.equal(stored.teamworkGraphProof.userAri, undefined, 'Raw AccountID ARI must not be persisted in KVS');
+  assert.equal(stored.teamworkGraphProof.userAriHash.length, 16);
+});
+
+test('buildBlastRadiusGraph promotes depth-2 blockers to blocker role and feeds Release Gate G1', () => {
+  const cmp2 = {
+    key: 'CMP-2',
+    fields: {
+      summary: 'DORA Evidence Sign-off',
+      status: { name: 'Open', statusCategory: { key: 'new' } },
+      priority: { name: 'Highest' },
+      project: { key: 'CMP', name: 'Compliance' }
+    }
+  };
+  const sec1 = {
+    key: 'SEC-1',
+    fields: {
+      summary: 'Key Rotation Task',
+      status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } },
+      priority: { name: 'High' },
+      project: { key: 'SEC', name: 'Security' },
+      issuelinks: [
+        {
+          type: { name: 'Blocks', inward: 'is blocked by', outward: 'blocks' },
+          inwardIssue: { key: 'CMP-2', fields: cmp2.fields }
+        }
+      ]
+    }
+  };
+  const pay1 = {
+    key: 'PAY-1',
+    fields: {
+      summary: 'SEPA Cutover',
+      status: { name: 'Ready', statusCategory: { key: 'indeterminate' } },
+      priority: { name: 'High' },
+      project: { key: 'PAY', name: 'Payments' },
+      issuelinks: [
+        {
+          type: { name: 'Relates', inward: 'relates to', outward: 'relates to' },
+          outwardIssue: { key: 'SEC-1', fields: sec1.fields }
+        }
+      ]
+    }
+  };
+
+  const graph = buildBlastRadiusGraph(pay1, { 'PAY-1': pay1, 'SEC-1': sec1, 'CMP-2': cmp2 }, 2);
+  assert.equal(graph.metrics.impactedNodes, 2);
+  assert.equal(graph.metrics.openBlockerCount, 1);
+  assert.equal(graph.openBlockers[0].key, 'CMP-2');
+  assert.equal(graph.nodes.find((n) => n.key === 'CMP-2').role, 'blocker');
+
+  const gate = evaluateReleaseGate({ score: 90, openBlockers: graph.openBlockers, driftReport: { status: 'ALIGNED' } });
+  assert.equal(gate.status, 'BLOCKED');
+  assert.equal(gate.triggeredRules[0].ruleId, 'GATE-G1');
+});
+
+test('generateAuditDossierMcp defaults omitted deps safely without TypeError when called by Forge MCP', async () => {
+  const res = await generateAuditDossierMcp({ issueKey: 'PAY-1042' });
+  assert.equal(res.tool, 'generate-audit-dossier');
+  assert.equal(res.integrityHash.length, 64);
+  assert.equal(res.persisted, false);
+  assert.match(res.snapshotId, /^CG-PAY-1042-/);
 });

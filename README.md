@@ -48,7 +48,19 @@ In fintech, payments, and regulated engineering, marking a Jira ticket "Done" do
 - [`src/mcpHandlers.js`](src/mcpHandlers.js) — `rovo:mcp` action handlers.
 - [`src/resolvers.js`](src/resolvers.js) — 2-hop Jira REST v3 + Confluence v2 + Forge KVS resolvers + **Fintech Sandbox Mode** (`PAY-1042`, `PAY-1039`, `PAY-1031`).
 - [`static/contextgate-ui/`](static/contextgate-ui/) — React + Vite Forge Custom UI command center.
-- [`tests/engine.test.js`](tests/engine.test.js) — Unit tests (`node --test`, 9/9 passing).
+- [`tests/engine.test.js`](tests/engine.test.js) — Unit tests (`node --test`, 11/11 passing).
+
+---
+
+## Screenshots
+
+| Blocked Release Gate & 2-Hop Blast Graph (`PAY-1042`) | Confluence Spec Drift, Teamwork Graph & Rovo MCP |
+| :---: | :---: |
+| ![ContextGate Blast Radius PAY-1042](docs/screenshots/01_blast_radius_pay1042.png) | ![Confluence Spec Drift & MCP Tools](docs/screenshots/02_spec_drift_mcp.png) |
+
+| Ready to Ship (`PAY-1031 · 100/100`) | Verifiable SHA-256 Audit Dossier Modal |
+| :---: | :---: |
+| ![ContextGate Ready PAY-1031](docs/screenshots/03_ready_pay1031.png) | ![SHA-256 Audit Dossier Verification](docs/screenshots/04_audit_dossier_sha256.png) |
 
 ---
 
@@ -57,7 +69,7 @@ In fintech, payments, and regulated engineering, marking a Jira ticket "Done" do
 1. Install ContextGate using the **Production Distribution Link** onto a Jira + Confluence Cloud site.
 2. Open any Jira project → click **ContextGate** in the project navigation (or open any Jira issue → **ContextGate Release Check** panel).
 3. Test directly on your live Jira & Confluence issues, **or** click **Load Fintech Sandbox** in the header to evaluate a multi-project SEPA Instant payment scenario:
-   - **`PAY-1042`** (`63/100 · BLOCKED — DO NOT SHIP`): Open blocker `SEC-318`, 8 impacted items across 5 projects, `ADR-047 v6` `SPEC_DRIFT_DETECTED`.
+   - **`PAY-1042`** (`63/100 · BLOCKED — DO NOT SHIP`): Open blocker `SEC-318`, 7 impacted downstream items across 5 cross-project dependencies, `ADR-047 v6` `SPEC_DRIFT_DETECTED`.
    - **`PAY-1039`** (`92/100 · READY TO SHIP` / conditional review): Clean dependency footprint.
    - **`PAY-1031`** (`100/100 · READY TO SHIP`): All gates satisfied.
 4. Click **Generate Audit Dossier** to sign and persist a tamper-evident SHA-256 snapshot in `@forge/kvs`, run **Verify SHA-256**, and copy or download the `.md` report.
