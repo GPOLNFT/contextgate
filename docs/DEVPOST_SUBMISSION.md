@@ -7,6 +7,8 @@
 Deterministic Release Intelligence, Blast-Radius Graph & Audit Traceability Engine for Fintech and Regulated Engineering Teams.
 
 ## Links (Ready to Paste on Devpost)
+- **Demo Video (YouTube, 2m 21s):** `https://www.youtube.com/watch?v=FQiGb9P1lsg`
+- **Devpost Project Page:** `https://devpost.com/software/contextgate-pe3nj7`
 - **GitHub Repository:** `https://github.com/GPOLNFT/contextgate`
 - **Privacy Policy:** `https://github.com/GPOLNFT/contextgate/blob/main/PRIVACY.md`
 - **Atlassian Rovo MCP Endpoint (`rovo:mcp`):** `https://mcp.atlassian.com/forge/4b7e795d-fc46-4b11-bef2-c2d2f9db4754` *(requires OAuth 2.1 + site Admin "Expose tools to MCP-compatible apps" enabled)*
