@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBlastRadiusGraph } from '../src/engine/blastRadius.js';
-import { computeConfidenceScore, evaluateConfluenceDrift, evaluateReleaseGate } from '../src/engine/confidenceEngine.js';
+import { computeConfidenceScore, evaluateConfluenceDrift, evaluateReleaseGate, extractConfluencePageId, sanitizeAuthorLabel } from '../src/engine/confidenceEngine.js';
 import { createAuditDossier, verifyAuditDossier, buildCanonicalAuditPayload, computeCanonicalSha256 } from '../src/engine/auditReport.js';
 import { fetchTeamworkGraphContext } from '../src/engine/teamworkGraph.js';
 import {
@@ -345,4 +345,37 @@ test('verifyAuditDossier validates legacy v1 userAri snapshots while still rejec
   };
   assert.equal(verifyAuditDossier(legacyDossier).valid, true);
   assert.equal(verifyAuditDossier({ ...legacyDossier, score: 50 }).valid, false);
+});
+
+test('extractConfluencePageId supports /pages/, viewpage.action?pageId=, globalId, and ARI links while redacting raw AccountIDs', () => {
+  assert.equal(extractConfluencePageId({ object: { url: 'https://site.atlassian.net/wiki/spaces/FIN/pages/1081345/ADR' } }), '1081345');
+  assert.equal(extractConfluencePageId({ object: { url: 'https://site.atlassian.net/wiki/pages/viewpage.action?pageId=998877' } }), '998877');
+  assert.equal(extractConfluencePageId({ globalId: 'appId=abc&pageId=445566' }), '445566');
+  assert.equal(extractConfluencePageId({ globalId: 'ari:cloud:confluence:cloud-id:page/778899' }), '778899');
+  assert.equal(extractConfluencePageId({ object: { url: 'https://github.com/example/repo' } }), null);
+
+  assert.equal(sanitizeAuthorLabel('712020:abc-raw-id', 'Mert Demir'), 'Mert Demir');
+  const masked = sanitizeAuthorLabel('712020:abc-raw-id', null);
+  assert.match(masked, /^Confluence Editor #[0-9A-F]{8}$/);
+  assert.equal(masked.includes('712020'), false);
+});
+
+test('buildBlastRadiusGraph traverses classic customfield_10014 Epic Links cleanly and marks subtask edges non-blocking', () => {
+  const epic = {
+    key: 'PAY-200',
+    fields: { summary: 'Classic Epic', status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } }
+  };
+  const root = {
+    key: 'PAY-201',
+    fields: {
+      summary: 'Settlement Rollout',
+      status: { name: 'Open', statusCategory: { key: 'new' } },
+      customfield_10014: 'PAY-200',
+      subtasks: [{ key: 'PAY-202', fields: { summary: 'QA check', status: { name: 'Open', statusCategory: { key: 'new' } } } }]
+    }
+  };
+  const graph = buildBlastRadiusGraph(root, { 'PAY-201': root, 'PAY-200': epic }, 2);
+  assert.ok(graph.nodes.some((n) => n.key === 'PAY-200' && n.role === 'parent'));
+  const subEdge = graph.edges.find((e) => e.target === 'PAY-202');
+  assert.equal(subEdge.isBlocker, false);
 });

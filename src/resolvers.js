@@ -3,7 +3,7 @@ const Resolver = ResolverPkg.default || ResolverPkg;
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { buildBlastRadiusGraph } from './engine/blastRadius.js';
-import { computeConfidenceScore } from './engine/confidenceEngine.js';
+import { computeConfidenceScore, extractConfluencePageId, sanitizeAuthorLabel } from './engine/confidenceEngine.js';
 import { createAuditDossier, verifyAuditDossier } from './engine/auditReport.js';
 import { fetchTeamworkGraphContext } from './engine/teamworkGraph.js';
 import {
@@ -13,7 +13,7 @@ import {
 } from './engine/fintechDemoData.js';
 
 const resolver = new Resolver();
-const ISSUE_FIELDS = 'summary,description,issuetype,status,priority,assignee,project,components,labels,created,updated,issuelinks,subtasks,parent';
+const ISSUE_FIELDS = 'summary,description,issuetype,status,priority,assignee,project,components,labels,created,updated,issuelinks,subtasks,parent,customfield_10014';
 
 export async function fetchJiraIssue(issueKey) {
   const res = await api.asUser().requestJira(
@@ -49,10 +49,9 @@ export async function fetchConfluencePagesForIssue(issueKey) {
 
     for (const link of links) {
       const url = link.object?.url || '';
-      const pageIdMatch = url.match(/pages\/(\d+)/) || link.globalId?.match(/pageId=(\d+)/);
-      if (!pageIdMatch) continue;
+      const pageId = extractConfluencePageId(link);
+      if (!pageId) continue;
 
-      const pageId = pageIdMatch[1];
       try {
         const confRes = await api.asUser().requestConfluence(
           route`/wiki/api/v2/pages/${pageId}`
@@ -65,7 +64,7 @@ export async function fetchConfluencePagesForIssue(issueKey) {
             url,
             version: pageData.version?.number || 1,
             lastUpdated: pageData.version?.createdAt || null,
-            author: pageData.version?.authorId || 'Confluence User'
+            author: sanitizeAuthorLabel(pageData.version?.authorId, pageData.version?.authorDisplayName)
           });
           continue;
         }
@@ -99,26 +98,53 @@ function collectLinkedKeys(issue) {
   }
   if (issue?.fields?.parent?.key) {
     keys.add(issue.fields.parent.key);
+  } else if (typeof issue?.fields?.customfield_10014 === 'string' && issue.fields.customfield_10014.includes('-')) {
+    keys.add(issue.fields.customfield_10014);
   }
   return Array.from(keys);
 }
 
-/**
- * True 2-hop BFS hydration across Jira issue links, subtasks, and parent epics.
- */
-export async function hydrateIssueNeighborhood(rootIssue, initialLookup = {}, maxHydrated = 22) {
-  const issueLookup = { ...initialLookup, [rootIssue.key]: rootIssue };
-  const hop1Keys = collectLinkedKeys(rootIssue).filter((k) => !issueLookup[k]).slice(0, 12);
+async function fetchJiraIssuesBatch(keys) {
+  if (!keys || keys.length === 0) return {};
+  const uniqueKeys = Array.from(new Set(keys)).filter((k) => /^[A-Z][A-Z0-9_]+-\d+$/i.test(k));
+  if (uniqueKeys.length === 0) return {};
+
+  const map = {};
+  try {
+    const jql = `key in (${uniqueKeys.join(',')})`;
+    const res = await api.asUser().requestJira(
+      route`/rest/api/3/search/jql?jql=${jql}&maxResults=${uniqueKeys.length}&fields=${ISSUE_FIELDS}`
+    );
+    if (res.ok) {
+      const data = await res.json();
+      for (const issue of data.issues || []) {
+        if (issue?.key) map[issue.key] = issue;
+      }
+      return map;
+    }
+  } catch {
+    // Fall back to direct issue reads if search fails
+  }
 
   await Promise.all(
-    hop1Keys.map(async (key) => {
+    uniqueKeys.map(async (key) => {
       try {
-        issueLookup[key] = await fetchJiraIssue(key);
+        map[key] = await fetchJiraIssue(key);
       } catch {
-        // Keep stub from link payload if neighbor project is restricted
+        // Keep partial stub if neighbor project is restricted
       }
     })
   );
+  return map;
+}
+
+/**
+ * True 2-hop BFS hydration across Jira issue links, subtasks, and parent epics via batched JQL.
+ */
+export async function hydrateIssueNeighborhood(rootIssue, initialLookup = {}, maxHydrated = 24) {
+  const issueLookup = { ...initialLookup, [rootIssue.key]: rootIssue };
+  const hop1Keys = collectLinkedKeys(rootIssue).filter((k) => !issueLookup[k]).slice(0, 12);
+  Object.assign(issueLookup, await fetchJiraIssuesBatch(hop1Keys));
 
   // Depth 2 hydration from all hydrated hop-1 neighbors
   const hop2Candidates = new Set();
@@ -131,17 +157,8 @@ export async function hydrateIssueNeighborhood(rootIssue, initialLookup = {}, ma
   }
 
   const remainingBudget = Math.max(0, maxHydrated - Object.keys(issueLookup).length);
-  const hop2Keys = Array.from(hop2Candidates).slice(0, Math.min(10, remainingBudget));
-
-  await Promise.all(
-    hop2Keys.map(async (key) => {
-      try {
-        issueLookup[key] = await fetchJiraIssue(key);
-      } catch {
-        // Keep partial stub
-      }
-    })
-  );
+  const hop2Keys = Array.from(hop2Candidates).slice(0, Math.min(12, remainingBudget));
+  Object.assign(issueLookup, await fetchJiraIssuesBatch(hop2Keys));
 
   return issueLookup;
 }
@@ -296,10 +313,10 @@ resolver.define('getProjectOverview', async ({ payload, context }) => {
       baseLookup[i.key] = i;
     });
 
-    // Hydrate depth-1 + depth-2 neighborhood across top project issues
+    // Hydrate depth-1 + depth-2 neighborhood cleanly across top project issues
     let hydratedLookup = { ...baseLookup };
-    for (const rootIssue of issues.slice(0, 4)) {
-      hydratedLookup = await hydrateIssueNeighborhood(rootIssue, hydratedLookup, 24);
+    for (const rootIssue of issues.slice(0, 3)) {
+      hydratedLookup = await hydrateIssueNeighborhood(rootIssue, hydratedLookup, 36);
     }
 
     const projectTeamworkContext = await fetchTeamworkGraphContext({

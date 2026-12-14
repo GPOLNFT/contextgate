@@ -8,6 +8,42 @@ const APPROVAL_KEYWORDS = ['security', 'risk', 'compliance', 'payment', 'qa', 's
 const ROLLBACK_KEYWORDS = ['rollback', 'revert', 'backout', 'feature flag', 'canary', 'kill switch'];
 const TEST_EVIDENCE_KEYWORDS = ['test', 'qa', 'load test', 'idempotency', 'reconciliation', 'staging', 'uat', 'verified'];
 
+/**
+ * Extracts a numeric Confluence page ID from RemoteLink URLs, query strings, globalId, or Atlassian ARIs.
+ */
+export function extractConfluencePageId(link) {
+  if (!link) return null;
+  const url = String(link.object?.url || link.url || '');
+  const globalId = String(link.globalId || '');
+
+  const match =
+    url.match(/\/pages\/(\d+)/) ||
+    url.match(/[?&]pageId=(\d+)/) ||
+    url.match(/page\/(\d+)/) ||
+    globalId.match(/(?:^|[?&:,/])pageId=(\d+)/) ||
+    globalId.match(/(?:^|[?&:,/])contentId=(\d+)/) ||
+    globalId.match(/:page\/(\d+)/);
+
+  return match ? match[1] : null;
+}
+
+/**
+ * Redacts raw Atlassian AccountIDs while preserving display names for spec authorship traceability.
+ */
+export function sanitizeAuthorLabel(authorId, displayName) {
+  if (displayName && String(displayName).trim()) {
+    return String(displayName).trim();
+  }
+  if (!authorId) return 'Confluence User';
+  let hash = 2166136261;
+  const raw = String(authorId);
+  for (let i = 0; i < raw.length; i++) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `Confluence Editor #${(hash >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
+}
+
 function hasTextMatch(text, keywords) {
   const lower = (text || '').toLowerCase();
   return keywords.some((kw) => lower.includes(kw));

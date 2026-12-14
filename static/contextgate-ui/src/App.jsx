@@ -301,7 +301,7 @@ export default function App() {
         </div>
 
         <div className="card kpi-stat card-accent-info">
-          <div className="eyebrow">IMPACTED WORK ITEMS (MAX DEPTH {blastGraph.metrics.maxDepthReached || 1})</div>
+          <div className="eyebrow">IMPACTED WORK ITEMS (MAX DEPTH {blastGraph.metrics.maxDepthReached ?? 0})</div>
           <div className="stat-row">
             <div className="stat-big">{blastGraph.metrics.impactedNodes ?? Math.max(0, (blastGraph.metrics.totalNodes || 1) - 1)}</div>
             <div className="stat-meta">
@@ -316,10 +316,10 @@ export default function App() {
           </div>
         </div>
 
-        <div className={`card kpi-stat ${confidence.criticalRiskCount > 0 ? 'card-accent-danger' : 'card-accent-success'}`}>
+        <div className={`card kpi-stat ${gate.status === 'BLOCKED' ? 'card-accent-danger' : (confidence.criticalRiskCount > 0 ? 'card-accent-warning' : 'card-accent-success')}`}>
           <div className="eyebrow">GOVERNANCE &amp; SPEC DRIFT</div>
           <div className="stat-row">
-            <div className={`stat-big ${confidence.criticalRiskCount > 0 ? 'text-danger' : 'text-success'}`}>
+            <div className={`stat-big ${gate.status === 'BLOCKED' ? 'text-danger' : (confidence.criticalRiskCount > 0 ? 'text-warning' : 'text-success')}`}>
               {confidence.criticalRiskCount}
             </div>
             <div className="stat-meta">
@@ -497,7 +497,7 @@ export default function App() {
                   Query: {current.teamworkContext.proof.query} · Nodes: {current.teamworkContext.proof.traversedNodeIds.length}
                 </div>
                 <div className="mono twg-proof-line">
-                  User ARI: {current.teamworkContext.proof.userAri}
+                  User Ref: {current.teamworkContext.proof.userAriHash || (current.teamworkContext.proof.userAri ? `${current.teamworkContext.proof.userAri.slice(0, 32)}…` : 'verified')}
                 </div>
               </div>
             )}

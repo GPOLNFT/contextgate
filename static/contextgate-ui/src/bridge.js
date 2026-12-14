@@ -134,22 +134,36 @@ async function buildLocalAuditDossier(analysis) {
     `- **Release Gate:** **${payload.releaseGate.status}** (${payload.verdict})`,
     `- **SHA-256 Integrity Hash:** \`${integrityHash}\``,
     ``,
+    `> *Note: This dossier records deterministic Jira/Confluence dependency and governance traceability evidence. It supports internal change review and audit readiness and does not constitute legal or regulatory certification.*`,
+    ``,
     `## 1. Release Gate Evaluation`,
     `- ${payload.releaseGate.summary}`,
     ``,
     `## 2. Blast Radius Summary`,
-    `- **Impacted Work Items:** ${payload.blastMetrics.impactedNodes ?? Math.max(0, (payload.blastMetrics.totalNodes || 1) - 1)} downstream (+ root \`${payload.issueKey}\`; max depth ${payload.blastMetrics.maxDepthReached}; ${payload.blastMetrics.directNeighbors} direct, ${payload.blastMetrics.transitiveNodes} ripple)`,
+    `- **Impacted Work Items:** ${payload.blastMetrics.impactedNodes ?? Math.max(0, (payload.blastMetrics.totalNodes || 1) - 1)} downstream (+ root \`${payload.issueKey}\`; max depth ${payload.blastMetrics.maxDepthReached ?? 0}; ${payload.blastMetrics.directNeighbors} direct, ${payload.blastMetrics.transitiveNodes} ripple)`,
     `- **Impacted Teams / Components:** ${payload.blastMetrics.impactedTeams.join(', ')}`,
     `- **Cross-Project Footprint:** ${payload.blastMetrics.crossProjectKeys.join(', ') || 'Single Project'}`,
     `- **Open Blockers:** ${payload.blastMetrics.openBlockerCount}`,
     ``,
     `## 3. Explainable Confidence Breakdown`,
-    ...payload.pillars.map((p) => `- **${p.label}:** ${p.earned}/${p.max} (${p.status.toUpperCase()}) — ${p.rationale}`),
+    `| Pillar | Score | Status | Rationale |`,
+    `| :--- | :---: | :---: | :--- |`,
+    ...payload.pillars.map((p) => `| ${p.label} | ${p.earned}/${p.max} | ${p.status.toUpperCase()} | ${p.rationale} |`),
     ``,
-    `## 4. Actionable Gates & Missing Evidence`,
+    `## 4. Confluence Specification Traceability`,
+    ...(payload.confluenceSpecs.length === 0
+      ? [`- No Confluence technical specification or ADR linked.`]
+      : payload.confluenceSpecs.map((s) => `- **${s.title}** (v${s.version}, updated ${s.lastUpdated || 'N/A'}) — \`${s.driftState}\``)),
+    ``,
+    `## 5. Actionable Gates & Missing Evidence`,
     ...(payload.missingEvidence.length === 0
-      ? ['- All deterministic gates satisfied.']
-      : payload.missingEvidence.map((m) => `- **[${m.severity}] ${m.category}:** ${m.message}`))
+      ? ['- All deterministic gates satisfied. Ready for controlled release.']
+      : payload.missingEvidence.map((m) => `- **[${m.severity}] ${m.category}:** ${m.message} *(Ref: ${m.ref})*`)),
+    ``,
+    `## 6. Teamwork Graph Proof`,
+    ...(payload.teamworkGraphProof
+      ? [`- Query: \`${payload.teamworkGraphProof.query}\` | User Ref (SHA-256): \`${payload.teamworkGraphProof.userAriHash || 'redacted'}\` | Nodes Traversed: ${(payload.teamworkGraphProof.traversedNodeIds || []).length}`]
+      : [`- Teamwork Graph (${payload.mode === 'SANDBOX' ? 'Sandbox Demo Personas' : 'offline preview'}): ${analysis.teamworkContext?.note || 'Connect on Atlassian Forge Cloud for live requestTeamworkGraph() proof.'}`])
   ];
 
   return {

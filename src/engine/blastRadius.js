@@ -4,20 +4,17 @@
  */
 
 const BLOCKING_INWARD_TYPES = new Set(['is blocked by', 'blocked by', 'depends on', 'requires']);
-const BLOCKING_OUTWARD_TYPES = new Set(['blocks', 'causes', 'impacts']);
 
-function normalizeLinkDirection(link, sourceKey) {
+function normalizeLinkDirection(link) {
   const typeName = (link.type?.name || 'Relates').trim();
   const inwardLabel = (link.type?.inward || 'relates to').toLowerCase();
-  const outwardLabel = (link.type?.outward || 'relates to').toLowerCase();
 
   if (link.inwardIssue) {
     return {
       target: link.inwardIssue,
       relation: link.type?.inward || typeName,
       direction: 'inward',
-      isBlockerOnSource: BLOCKING_INWARD_TYPES.has(inwardLabel),
-      isDownstreamImpact: false
+      isBlockerOnSource: BLOCKING_INWARD_TYPES.has(inwardLabel)
     };
   }
   if (link.outwardIssue) {
@@ -25,8 +22,7 @@ function normalizeLinkDirection(link, sourceKey) {
       target: link.outwardIssue,
       relation: link.type?.outward || typeName,
       direction: 'outward',
-      isBlockerOnSource: false,
-      isDownstreamImpact: BLOCKING_OUTWARD_TYPES.has(outwardLabel) || outwardLabel.includes('relate')
+      isBlockerOnSource: false
     };
   }
   return null;
@@ -118,7 +114,7 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
     // 1. Traverse issueLinks
     const links = Array.isArray(fields.issuelinks) ? fields.issuelinks : [];
     for (const rawLink of links) {
-      const norm = normalizeLinkDirection(rawLink, key);
+      const norm = normalizeLinkDirection(rawLink);
       if (!norm?.target?.key) continue;
 
       const targetKey = norm.target.key;
@@ -154,13 +150,17 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
       }
     }
 
-    // 1b. Traverse parent / Epic link if present
-    if (fields.parent?.key) {
-      const parentKey = fields.parent.key;
+    // 1b. Traverse parent / Epic link (supports Next-gen parent field & Classic Epic Link customfield_10014)
+    const epicKey = fields.parent?.key
+      || (typeof fields.customfield_10014 === 'string' && /^[A-Z][A-Z0-9_]+-\d+$/i.test(fields.customfield_10014)
+        ? fields.customfield_10014
+        : null);
+    if (epicKey) {
+      const parentKey = epicKey;
       const existingParent = visited.get(parentKey);
       const pairKey = [key, parentKey].sort().join('<->');
       if (!(existingParent && existingParent.depth <= depth && pairKeys.has(pairKey))) {
-        const hydratedParent = allIssues[parentKey] || fields.parent;
+        const hydratedParent = allIssues[parentKey] || fields.parent || { key: parentKey, fields: { summary: parentKey } };
         addNode(hydratedParent, depth + 1, 'parent');
         pairKeys.add(pairKey);
         const edgeId = `${key}->${parentKey}:parent`;
@@ -195,7 +195,7 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
           source: key,
           target: sub.key,
           relation: 'has subtask',
-          isBlocker: !isStatusDone(hydratedSub.fields),
+          isBlocker: false,
           isCrossProject: false
         });
       }

@@ -153,6 +153,15 @@ export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
               key={node.id}
               transform={`translate(${node.x - 92}, ${node.y - 34})`}
               onClick={() => onSelectNode(node)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectNode(node);
+                }
+              }}
+              tabIndex={0}
+              role="button"
+              aria-label={`${node.key}: ${node.summary} (${palette.label})`}
               className="graph-node"
               filter={isSelected ? 'url(#cg-glow-sky)' : undefined}
               style={{ cursor: 'pointer' }}
@@ -170,7 +179,7 @@ export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
                 {node.key}
               </text>
               <text x="174" y="21" textAnchor="end" className="node-status">
-                {node.status.slice(0, 14)}
+                {node.status.length > 14 ? `${node.status.slice(0, 13)}…` : node.status}
               </text>
               <text x="10" y="43" className="node-title">
                 {node.summary.length > 25 ? `${node.summary.slice(0, 24)}…` : node.summary}

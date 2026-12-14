@@ -41,8 +41,28 @@ In regulated industries like fintech, payments, and banking infrastructure, ship
 
 ## How We Built It
 - **Platform:** Atlassian Forge (`nodejs24.x`, Custom UI React + Vite, `@forge/api`, `@forge/resolver`, `@forge/kvs`, `@forge/bridge`).
-- **Pure Deterministic Engine:** Modular ES modules (`src/engine/`) tested with `node --test` (12/12 unit tests passing) with zero external API keys or LLM token overhead.
+- **Pure Deterministic Engine:** Modular ES modules (`src/engine/`) tested with `node --test` (14/14 unit tests passing) with zero external API keys or LLM token overhead.
 - **Built-in Fintech Sandbox Mode:** Allows instant evaluation of a multi-project SEPA Instant Settlement scenario (`PAY-1042`, `PAY-1039`, `PAY-1031`) alongside live Jira + Confluence data.
+- **Built With:** `atlassian-forge`, `jira`, `confluence`, `rovo-mcp`, `teamwork-graph`, `react`, `nodejs`, `vite`.
+
+---
+
+## Challenges We Ran Into
+- Separating quantitative evidence readiness (`0–100`) from hard release blocking rules (`GATE-G1/G2/G3`) without confusing release engineers when an 88/100 release is still blocked by an upstream security issue.
+- Handling reverse-mirror edges in Jira `issuelinks`, multi-format Confluence RemoteLink URLs/ARIs (`pages/`, `viewpage.action?pageId=`, `ari:cloud:confluence`), and cyclic cross-project dependencies without exceeding Forge runtime budgets.
+- Configuring OAuth 2.1 and Admin MCP permissions to validate external `rovo:mcp` invocations cleanly while maintaining zero external server persistence.
+
+## Accomplishments That We're Proud Of
+- Delivered a `Runs on Atlassian` eligible app with zero external LLM API keys, interactive 2-hop blast-radius visualization, and canonical SHA-256 tamper-evident Audit Dossiers verified across 14/14 automated unit & end-to-end tests in GitHub CI.
+- Synced identical 6-section SHA-256 dossier generation across Forge KVS (`@forge/kvs`), Rovo MCP tools, and offline WebCrypto preview.
+
+## What We Learned
+- Deterministic, explainable graph metrics paired with transparent pillar scoring build far stronger engineering trust in regulated fintech teams than opaque LLM summaries.
+- Batched JQL dependency hydration and anonymized `userAriHash` / editor tracking keep cross-project Jira + Confluence checks fast and privacy-aligned.
+
+## What's Next for ContextGate
+- Deeper per-component Teamwork Graph collaborator mapping into cross-team approval checklists.
+- GitHub/Bitbucket deployment gate webhooks and Atlassian Marketplace security review submission.
 
 ---
 
