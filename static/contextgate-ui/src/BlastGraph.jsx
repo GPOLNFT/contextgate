@@ -1,11 +1,11 @@
 import React, { useMemo } from 'react';
 
 const ROLE_PALETTE = {
-  root: { fill: '#0b192c', stroke: '#38bdf8', badge: '#0284c7', label: 'ROOT' },
-  blocker: { fill: '#280d17', stroke: '#f43f5e', badge: '#e11d48', label: 'BLOCKER' },
-  impacted: { fill: '#171422', stroke: '#f59e0b', badge: '#d97706', label: 'IMPACTED' },
-  done: { fill: '#091f18', stroke: '#10b981', badge: '#059669', label: 'VERIFIED' },
-  subtask: { fill: '#11182c', stroke: '#818cf8', badge: '#4f46e5', label: 'SUBTASK' }
+  root: { fill: '#0c1421', stroke: 'rgba(56, 189, 248, 0.58)', badge: '#0284c7', label: 'ROOT' },
+  blocker: { fill: '#180c11', stroke: 'rgba(244, 63, 94, 0.58)', badge: '#e11d48', label: 'BLOCKER' },
+  impacted: { fill: '#16110a', stroke: 'rgba(245, 158, 11, 0.48)', badge: '#d97706', label: 'IMPACTED' },
+  done: { fill: '#0a1612', stroke: 'rgba(16, 185, 129, 0.48)', badge: '#059669', label: 'VERIFIED' },
+  subtask: { fill: '#10121e', stroke: 'rgba(129, 140, 248, 0.48)', badge: '#4f46e5', label: 'SUBTASK' }
 };
 
 export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
@@ -77,28 +77,28 @@ export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
       >
         <defs>
           <pattern id="cg-dot-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-            <circle cx="1" cy="1" r="0.9" fill="#172238" />
+            <circle cx="1" cy="1" r="0.85" fill="rgba(255, 255, 255, 0.065)" />
           </pattern>
           <filter id="cg-glow-sky" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="3.5" result="blur" />
+            <feGaussianBlur stdDeviation="3" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
           <marker id="arrow-normal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="rgba(148, 163, 184, 0.55)" />
           </marker>
           <marker id="arrow-blocker" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" />
           </marker>
         </defs>
 
-        <rect width={layout.width} height={layout.height} rx="10" fill="url(#cg-dot-grid)" />
+        <rect width={layout.width} height={layout.height} rx="12" fill="url(#cg-dot-grid)" />
 
         {/* Depth lane dividers & headers */}
-        <line x1="265" y1="32" x2="265" y2={layout.height - 12} stroke="#162136" strokeDasharray="3 5" />
-        <line x1="555" y1="32" x2="555" y2={layout.height - 12} stroke="#162136" strokeDasharray="3 5" />
+        <line x1="265" y1="32" x2="265" y2={layout.height - 12} stroke="rgba(255, 255, 255, 0.06)" strokeDasharray="3 5" />
+        <line x1="555" y1="32" x2="555" y2={layout.height - 12} stroke="rgba(255, 255, 255, 0.06)" strokeDasharray="3 5" />
         <text x="120" y="22" textAnchor="middle" className="lane-label">ORIGIN CHANGE</text>
         <text x="410" y="22" textAnchor="middle" className="lane-label">DEPTH 1 · DIRECT BLAST</text>
         <text x="700" y="22" textAnchor="middle" className="lane-label">DEPTH 2 · RIPPLE IMPACT</text>
@@ -117,8 +117,8 @@ export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
               <path
                 d={pathD}
                 fill="none"
-                stroke={e.isBlocker ? '#f43f5e' : '#475569'}
-                strokeWidth={e.isBlocker ? 2.2 : 1.5}
+                stroke={e.isBlocker ? '#f43f5e' : 'rgba(148, 163, 184, 0.36)'}
+                strokeWidth={e.isBlocker ? 2 : 1.4}
                 strokeDasharray={e.isBlocker ? '6 4' : undefined}
                 className={e.isBlocker ? 'edge-blocker-flow' : undefined}
                 markerEnd={e.isBlocker ? 'url(#arrow-blocker)' : 'url(#arrow-normal)'}
@@ -128,9 +128,9 @@ export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
                 y={my - 10}
                 width="90"
                 height="18"
-                rx="5"
-                fill="#090f1d"
-                stroke={e.isBlocker ? 'rgba(244,63,94,0.45)' : '#1e293b'}
+                rx="6"
+                fill="#0b0e14"
+                stroke={e.isBlocker ? 'rgba(244,63,94,0.4)' : 'rgba(255,255,255,0.09)'}
               />
               <text x={mx} y={my + 2.5} textAnchor="middle" className={e.isBlocker ? 'edge-label edge-label-danger' : 'edge-label'}>
                 {e.relation.slice(0, 14)}
@@ -169,11 +169,12 @@ export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
               <rect
                 width="184"
                 height="68"
-                rx="11"
+                rx="12"
                 fill={palette.fill}
                 stroke={isSelected ? '#38bdf8' : palette.stroke}
-                strokeWidth={isSelected ? 2.5 : 1.4}
+                strokeWidth={isSelected ? 2 : 1.2}
               />
+              <line x1="14" y1="1" x2="170" y2="1" stroke="rgba(255, 255, 255, 0.14)" strokeWidth="1" />
               <rect x="10" y="9" width="68" height="19" rx="5" fill={palette.badge} />
               <text x="44" y="21.5" textAnchor="middle" className="node-key">
                 {node.key}

@@ -21,21 +21,21 @@ function ScoreGauge({ score, verdictTone }) {
   return (
     <div className="gauge-wrap">
       <svg width="132" height="132" viewBox="0 0 132 132">
-        <circle cx="66" cy="66" r={radius} fill="none" stroke="#182238" strokeWidth="10" />
+        <circle cx="66" cy="66" r={radius} fill="none" stroke="rgba(255, 255, 255, 0.06)" strokeWidth="8" />
         <circle
           cx="66"
           cy="66"
           r={radius}
           fill="none"
           stroke={toneColor}
-          strokeWidth="10"
+          strokeWidth="8"
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
           transform="rotate(-90 66 66)"
           style={{
-            transition: 'stroke-dashoffset 0.45s ease, stroke 0.25s ease',
-            filter: `drop-shadow(0 0 8px ${toneColor}55)`
+            transition: 'stroke-dashoffset 0.45s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.25s ease',
+            filter: `drop-shadow(0 0 10px ${toneColor}3d)`
           }}
         />
         <text x="66" y="64" textAnchor="middle" className="gauge-value">{score}</text>
@@ -226,7 +226,20 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="brand-group">
-          <div className="brand-mark">CG</div>
+          <div className="brand-mark" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M12 2.5L4.5 5.8V11.6C4.5 16.4 7.7 20.6 12 21.8C16.3 20.6 19.5 16.4 19.5 11.6V5.8L12 2.5Z"
+                stroke="#38bdf8"
+                strokeWidth="1.75"
+                strokeLinejoin="round"
+              />
+              <circle cx="9.2" cy="11.8" r="1.6" fill="#f8fafc" />
+              <circle cx="14.8" cy="9.4" r="1.4" fill="#38bdf8" />
+              <circle cx="14.8" cy="14.4" r="1.4" fill="#10b981" />
+              <path d="M10.6 11.2L13.5 9.9M10.6 12.5L13.5 13.9" stroke="rgba(248,250,252,0.75)" strokeWidth="1.3" strokeLinecap="round" />
+            </svg>
+          </div>
           <div>
             <div className="brand-title">
               ContextGate
