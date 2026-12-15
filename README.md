@@ -2,7 +2,7 @@
 
 > **Codegeist 2026 · Apps for Specialized Industries (Fintech Payment Systems)**  
 > *Build with context. Ship with confidence.*  
-> 🎥 **[Watch Demo Video (2m 21s, YouTube)](https://www.youtube.com/watch?v=FQiGb9P1lsg)** · 🏆 **[Devpost Submission](https://devpost.com/software/contextgate-pe3nj7)**
+> 🎥 **[Watch Demo Video (2m 35s, YouTube)](https://www.youtube.com/watch?v=KuupYCToaNU)** · 🏆 **[Devpost Submission](https://devpost.com/software/contextgate-pe3nj7)**
 
 **ContextGate** is a deterministic, zero-hallucination release gate built natively on **Atlassian Forge** (`Runs on Atlassian` eligible). It maps 2-hop cross-project Jira dependencies (including parent epics) into an interactive **Blast-Radius Graph**, separates an explainable **0–100 Confidence Score** from a hard-rule **Release Gate (`PASS` / `HOLD` / `BLOCKED`)**, catches **Confluence Spec Drift**, enriches ownership with **Teamwork Graph**, exposes **3 Rovo MCP tools**, and exports tamper-evident **SHA-256 Audit Dossiers** — with **zero external LLM API keys or servers**.
 

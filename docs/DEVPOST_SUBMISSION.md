@@ -7,7 +7,7 @@
 Deterministic Release Intelligence, Blast-Radius Graph & Audit Traceability Engine for Fintech and Regulated Engineering Teams.
 
 ## Links (Ready to Paste on Devpost)
-- **Demo Video (YouTube, 2m 21s):** `https://www.youtube.com/watch?v=FQiGb9P1lsg`
+- **Demo Video (YouTube, 2m 35s):** `https://www.youtube.com/watch?v=KuupYCToaNU`
 - **Devpost Project Page:** `https://devpost.com/software/contextgate-pe3nj7`
 - **GitHub Repository:** `https://github.com/GPOLNFT/contextgate`
 - **Privacy Policy:** `https://github.com/GPOLNFT/contextgate/blob/main/PRIVACY.md`
