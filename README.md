@@ -1,10 +1,10 @@
-# ContextGate — Release Intelligence & Audit Engine
+# ContextGate — Safe Release Check for Jira
 
 > **Codegeist 2026 · Apps for Specialized Industries (Fintech Payment Systems)**  
 > *Build with context. Ship with confidence.*  
 > 🎥 **[Watch Demo Video (2m 35s, YouTube)](https://www.youtube.com/watch?v=KuupYCToaNU)** · 🏆 **[Devpost Submission](https://devpost.com/software/contextgate-pe3nj7)**
 
-**ContextGate** is a deterministic, zero-hallucination release gate built natively on **Atlassian Forge** (`Runs on Atlassian` eligible). It maps 2-hop cross-project Jira dependencies (including parent epics) into an interactive **Blast-Radius Graph**, separates an explainable **0–100 Confidence Score** from a hard-rule **Release Gate (`PASS` / `HOLD` / `BLOCKED`)**, catches **Confluence Spec Drift**, enriches ownership with **Teamwork Graph**, exposes **3 Rovo MCP tools**, and exports tamper-evident **SHA-256 Audit Dossiers** — with **zero external LLM API keys or servers**.
+**ContextGate stops risky Jira releases before hidden cross-team blockers or outdated Confluence specs break production.** Built natively on **Atlassian Forge** (`Runs on Atlassian` eligible, zero external AI keys), it maps connected Jira issues into an interactive dependency map, verifies whether linked Confluence docs are outdated, exposes 3 Rovo MCP tools with Teamwork Graph context, and saves signed SHA-256 audit reports inside Atlassian Cloud.
 
 ---
 

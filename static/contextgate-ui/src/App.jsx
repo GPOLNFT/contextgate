@@ -246,10 +246,10 @@ export default function App() {
               <span className={`pill ${dataMode === 'LIVE' ? 'pill-live' : (dataMode === 'FALLBACK' ? 'pill-fallback' : 'pill-mode')}`}>
                 {dataMode === 'LIVE' ? '● LIVE JIRA + CONFLUENCE' : (dataMode === 'FALLBACK' ? '▲ FALLBACK SANDBOX' : '◆ FINTECH SANDBOX')}
               </span>
-              <span className="pill pill-domain">REGULATED RELEASE GATE</span>
+              <span className="pill pill-domain">JIRA RELEASE GUARD</span>
             </div>
             <div className="brand-sub">
-              Release Intelligence, Blast-Radius &amp; Audit Traceability · <strong>{overview.projectName}</strong>
+              Stops risky releases before hidden blockers or outdated Confluence specs break production · <strong>{overview.projectName}</strong>
             </div>
           </div>
         </div>
@@ -299,27 +299,27 @@ export default function App() {
         <div className={`card kpi-confidence card-accent-${gate.tone}`}>
           <ScoreGauge score={confidence.score} verdictTone={gate.tone} />
           <div className="kpi-copy">
-            <div className="eyebrow">CONFIDENCE SCORE ({confidence.scoreTier || 'EXPLAINABLE'}) vs RELEASE GATE</div>
+            <div className="eyebrow">RELEASE VERDICT · CONFIDENCE {confidence.score}/100</div>
             <div className="gate-row">
               <span className={`verdict-badge tone-${gate.tone}`}>
-                GATE: {gate.label}
+                {gate.label}
               </span>
             </div>
             <p className="kpi-note">
               {gate.triggeredRules?.length > 0
-                ? gate.triggeredRules.map((r) => `[${r.ruleId}] ${r.reason}`).join(' · ')
+                ? gate.triggeredRules.map((r) => r.reason).join(' · ')
                 : gate.summary}
             </p>
           </div>
         </div>
 
         <div className="card kpi-stat card-accent-info">
-          <div className="eyebrow">IMPACTED WORK ITEMS (MAX DEPTH {blastGraph.metrics.maxDepthReached ?? 0})</div>
+          <div className="eyebrow">CONNECTED IMPACT ({blastGraph.metrics.maxDepthReached ?? 0} HOPS)</div>
           <div className="stat-row">
             <div className="stat-big">{blastGraph.metrics.impactedNodes ?? Math.max(0, (blastGraph.metrics.totalNodes || 1) - 1)}</div>
             <div className="stat-meta">
-              <div><strong>{blastGraph.metrics.directNeighbors}</strong> direct links · <strong>{blastGraph.metrics.transitiveNodes}</strong> ripple nodes <span className="muted">(+ root {issue.key})</span></div>
-              <div><strong>{blastGraph.metrics.impactedTeamCount}</strong> teams / components · <strong>{blastGraph.metrics.crossProjectCount}</strong> cross-project</div>
+              <div><strong>{blastGraph.metrics.directNeighbors}</strong> direct links · <strong>{blastGraph.metrics.transitiveNodes}</strong> downstream <span className="muted">(+ {issue.key})</span></div>
+              <div><strong>{blastGraph.metrics.impactedTeamCount}</strong> teams / components · <strong>{blastGraph.metrics.crossProjectCount}</strong> other projects</div>
             </div>
           </div>
           <div className="chip-row">
@@ -330,7 +330,7 @@ export default function App() {
         </div>
 
         <div className={`card kpi-stat ${gate.status === 'BLOCKED' ? 'card-accent-danger' : (confidence.criticalRiskCount > 0 ? 'card-accent-warning' : 'card-accent-success')}`}>
-          <div className="eyebrow">GOVERNANCE &amp; SPEC DRIFT</div>
+          <div className="eyebrow">OPEN RISKS &amp; DOC STATUS</div>
           <div className="stat-row">
             <div className={`stat-big ${gate.status === 'BLOCKED' ? 'text-danger' : (confidence.criticalRiskCount > 0 ? 'text-warning' : 'text-success')}`}>
               {confidence.criticalRiskCount}
@@ -338,7 +338,7 @@ export default function App() {
             <div className="stat-meta">
               <div><strong>{blastGraph.metrics.openBlockerCount}</strong> open blocking issue(s)</div>
               <div>
-                Confluence Spec:{' '}
+                Confluence Docs:{' '}
                 <span className={`drift-pill drift-${confidence.driftReport.status}`}>
                   {confidence.driftReport.status}
                 </span>
@@ -356,8 +356,8 @@ export default function App() {
         <div className="card panel-graph">
           <div className="panel-head">
             <div>
-              <h2>Live Dependency &amp; Blast-Radius Graph</h2>
-              <p className="panel-sub">Click any Jira node to inspect downstream team impact and blocker status.</p>
+              <h2>Release Impact Map</h2>
+              <p className="panel-sub">See connected blockers and affected teams before launch. Click any card for details.</p>
             </div>
             <span className="mono badge-outline">{issue.key}</span>
           </div>
@@ -391,8 +391,8 @@ export default function App() {
         <div className="card panel-pillars">
           <div className="panel-head">
             <div>
-              <h2>Deterministic Score Breakdown</h2>
-              <p className="panel-sub">Every point is mathematically traced to Jira &amp; Confluence evidence.</p>
+              <h2>Why It Scored {confidence.score}/100</h2>
+              <p className="panel-sub">5 transparent readiness checks sourced directly from Jira &amp; Confluence.</p>
             </div>
             <span className="mono badge-outline">{confidence.score}/100</span>
           </div>
@@ -427,8 +427,8 @@ export default function App() {
         <div className="card">
           <div className="panel-head">
             <div>
-              <h2>Confluence Spec &amp; ADR Drift Control</h2>
-              <p className="panel-sub">Detects technical specifications edited after Jira development started.</p>
+              <h2>Confluence Spec Check</h2>
+              <p className="panel-sub">Flags technical docs that changed after work on this Jira ticket started.</p>
             </div>
           </div>
 
@@ -457,8 +457,8 @@ export default function App() {
         <div className="card">
           <div className="panel-head">
             <div>
-              <h2>Missing Gates &amp; Evidence Checklist</h2>
-              <p className="panel-sub">Deterministic blockers that must be resolved before release sign-off.</p>
+              <h2>Action Checklist Before Launch</h2>
+              <p className="panel-sub">Exact blockers and missing approvals required to ship safely.</p>
             </div>
           </div>
 
@@ -487,8 +487,8 @@ export default function App() {
         <div className="card">
           <div className="panel-head">
             <div>
-              <h2>Teamwork Graph Context</h2>
-              <p className="panel-sub">Live organizational graph via <span className="mono">requestTeamworkGraph()</span>.</p>
+              <h2>Team Ownership (Teamwork Graph)</h2>
+              <p className="panel-sub">Team collaborators via <span className="mono">requestTeamworkGraph()</span>.</p>
             </div>
             <span className={`drift-pill ${twgMode === 'LIVE' ? 'drift-ALIGNED' : (twgMode === 'SANDBOX' ? 'drift-SANDBOX' : 'drift-STALE')}`}>
               {twgMode === 'LIVE' ? 'LIVE GRAPH' : (twgMode === 'SANDBOX' ? 'SANDBOX · DEMO PERSONAS' : 'FALLBACK')}
@@ -520,8 +520,8 @@ export default function App() {
         <div className="card">
           <div className="panel-head">
             <div>
-              <h2>Atlassian Rovo MCP Server</h2>
-              <p className="panel-sub">Deterministic tools exposed via <span className="mono">rovo:mcp</span>. Click to inspect live output.</p>
+              <h2>AI Assistant Tools (Rovo MCP)</h2>
+              <p className="panel-sub">Ready-to-use release checks via <span className="mono">rovo:mcp</span>. Click any tool to preview output.</p>
             </div>
             <span className="drift-pill drift-ALIGNED">3 MCP TOOLS</span>
           </div>

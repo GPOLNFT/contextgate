@@ -4,7 +4,7 @@
 **ContextGate**
 
 ## Tagline (Elevator Pitch)
-Deterministic Release Intelligence, Blast-Radius Graph & Audit Traceability Engine for Fintech and Regulated Engineering Teams.
+Stops risky Jira releases before hidden cross-team blockers or outdated Confluence specs break production.
 
 ## Links (Ready to Paste on Devpost)
 - **Demo Video (YouTube, 2m 35s):** `https://www.youtube.com/watch?v=KuupYCToaNU`
@@ -26,9 +26,7 @@ Deterministic Release Intelligence, Blast-Radius Graph & Audit Traceability Engi
 ---
 
 ## Inspiration
-In regulated industries like fintech, payments, and banking infrastructure, shipping a "Done" Jira ticket without full organizational context carries severe operational risk. Engineering leads routinely miss silent cross-project blockers, downstream team dependencies, or Confluence Architecture Decision Records (ADRs) updated *after* development began. Existing AI plugins simply summarize tickets using expensive LLM tokens—offering opaque guesses instead of verifiable audit evidence.
-
-**ContextGate** solves this with a **100% deterministic, zero-hallucination release gate** built natively on Atlassian Forge (`Runs on Atlassian` eligible, zero external LLM API calls).
+**ContextGate stops risky Jira releases before hidden cross-team blockers or outdated Confluence specs break production.** In fintech, payments, and regulated teams, marking a Jira ticket "Done" does not guarantee it is safe to ship: upstream security reviews, impacted downstream jobs, or updated Confluence specs are easy to miss across projects. Existing AI plugins summarize text using expensive LLM prompts without giving release leads verifiable, rule-backed proof. Built natively on Atlassian Forge (`Runs on Atlassian` eligible, zero external API keys), ContextGate checks connected issues, Confluence docs, and team approvals inside Jira in one glance.
 
 ---
 
