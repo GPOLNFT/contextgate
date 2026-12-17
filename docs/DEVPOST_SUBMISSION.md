@@ -7,7 +7,7 @@ ContextGate
 Stops risky Jira releases before hidden blockers or outdated Confluence specs break production.
 
 ## Links
-- Demo Video (YouTube, 2m 35s): https://www.youtube.com/watch?v=KuupYCToaNU
+- Demo Video (YouTube, 2m 35s): https://www.youtube.com/watch?v=waDXfdLUBCU
 - Devpost Project Page: https://devpost.com/software/contextgate-pe3nj7
 - GitHub Repository: https://github.com/GPOLNFT/contextgate
 - Privacy Policy: https://github.com/GPOLNFT/contextgate/blob/main/PRIVACY.md

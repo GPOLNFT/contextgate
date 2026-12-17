@@ -2,7 +2,7 @@
 
 > **Codegeist 2026 · Apps for Specialized Industries (Fintech Payment Systems)**  
 > *Build with context. Ship with confidence.*  
-> 🎥 **[Watch Demo Video (2m 35s, YouTube)](https://www.youtube.com/watch?v=KuupYCToaNU)** · 🏆 **[Devpost Submission](https://devpost.com/software/contextgate-pe3nj7)**
+> 🎥 **[Watch Demo Video (2m 35s, YouTube)](https://www.youtube.com/watch?v=waDXfdLUBCU)** · 🏆 **[Devpost Submission](https://devpost.com/software/contextgate-pe3nj7)**
 
 **ContextGate stops risky Jira releases before hidden cross-team blockers or outdated Confluence specs break production.** Built natively on **Atlassian Forge** (`Runs on Atlassian` eligible, zero external API keys), it follows a clear principle: **AI proposes, ContextGate verifies.** Rovo & external MCP agents can call ContextGate's deterministic tools (`analyze-release-blast-radius`, `check-confluence-spec-drift`, `generate-audit-dossier`), while ContextGate enforces auditable release rules and saves tamper-evident SHA-256 checksum snapshots in Forge KVS.
 
