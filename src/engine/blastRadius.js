@@ -77,6 +77,7 @@ export function buildBlastRadiusGraph(rootIssue, issueLookup = {}, maxDepth = 2)
     if (existing) {
       if (depth < existing.depth) existing.depth = depth;
       if (role === 'blocker') existing.role = 'blocker';
+      else if (role === 'parent' && existing.role === 'impacted') existing.role = 'parent';
       return existing;
     }
 

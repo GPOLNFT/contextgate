@@ -410,6 +410,7 @@ test('Word-boundary matching avoids substring false positives like "latest" matc
   };
   const blastGraph = buildBlastRadiusGraph(synthetic, { 'FIN-99': synthetic }, 2);
   const confidence = computeConfidenceScore({ rootIssue: synthetic, blastGraph, confluencePages: [], comments: [] });
+  assert.equal(confidence.provenanceSummary.approvals, 'missing');
   assert.equal(confidence.provenanceSummary.rollback, 'missing');
   assert.equal(confidence.provenanceSummary.tests, 'missing');
   assert.equal(confidence.pillars.find((p) => p.id === 'evidence').earned, 0);
@@ -435,4 +436,19 @@ test('createAuditDossier reports max depth 0 cleanly for isolated single-node re
   });
   const dossier = createAuditDossier({ rootIssue: root, blastGraph, confidence, mode: 'SANDBOX' });
   assert.match(dossier.markdown, /max depth 0;/);
+});
+
+test('buildBlastRadiusGraph promotes a node added as impacted to parent epic role if later seen as parent', () => {
+  const epic = { key: 'PAY-900', fields: { summary: 'Core Epic', status: { name: 'In Progress' } } };
+  const child = {
+    key: 'PAY-901',
+    fields: {
+      summary: 'Child',
+      status: { name: 'Open' },
+      issuelinks: [{ type: { name: 'Relates', outward: 'relates to' }, outwardIssue: { key: 'PAY-900', fields: epic.fields } }],
+      parent: { key: 'PAY-900', fields: epic.fields }
+    }
+  };
+  const graph = buildBlastRadiusGraph(child, { 'PAY-901': child, 'PAY-900': epic }, 2);
+  assert.equal(graph.nodes.find((n) => n.key === 'PAY-900').role, 'parent');
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import BlastGraph from './BlastGraph.jsx';
 import {
   fetchContextOverview,
@@ -59,6 +59,7 @@ export default function App() {
   const [loadError, setLoadError] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const modalRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -90,8 +91,26 @@ export default function App() {
 
   useEffect(() => {
     if (!dossier) return;
+    const modalEl = modalRef.current;
+    const focusables = modalEl ? Array.from(modalEl.querySelectorAll('button, [href], [tabindex]:not([tabindex="-1"])')) : [];
+    if (focusables[0]) focusables[0].focus();
+
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') setDossier(null);
+      if (e.key === 'Escape') {
+        setDossier(null);
+        return;
+      }
+      if (e.key === 'Tab' && focusables.length > 0) {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -223,7 +242,7 @@ export default function App() {
           <p className="kpi-note">{loadError}</p>
           <div className="topbar-actions">
             <button className="btn-ghost" onClick={() => setReloadTick((t) => t + 1)}>Retry</button>
-            <button className="btn-primary" onClick={() => setUseDemo(true)}>Load Fintech Sandbox</button>
+            <button className="btn-primary" onClick={() => { setUseDemo(true); setReloadTick((t) => t + 1); }}>Load Fintech Sandbox</button>
           </div>
         </div>
       </div>
@@ -236,7 +255,7 @@ export default function App() {
         <div className="empty-card">
           <h2>No issues found in this project</h2>
           <p>Switch to Fintech Sandbox mode to inspect a full payment settlement change scenario.</p>
-          <button className="btn-primary" onClick={() => setUseDemo(true)}>Load Fintech Sandbox</button>
+          <button className="btn-primary" onClick={() => { setUseDemo(true); setReloadTick((t) => t + 1); }}>Load Fintech Sandbox</button>
         </div>
       </div>
     );
@@ -608,6 +627,7 @@ export default function App() {
       {dossier && (
         <div className="modal-backdrop" onClick={() => setDossier(null)}>
           <div
+            ref={modalRef}
             className="modal-card"
             role="dialog"
             aria-modal="true"

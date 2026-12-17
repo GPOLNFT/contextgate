@@ -189,6 +189,7 @@ export function computeConfidenceScore({ rootIssue, blastGraph, confluencePages 
   let p2Earned = 25;
   const p2Deductions = [];
   const missingApprovals = [];
+  let approvalProvenance = 'explicit';
 
   if (Array.isArray(approvals) && approvals.length > 0) {
     const pending = approvals.filter((a) => !a.approved);
@@ -202,10 +203,12 @@ export function computeConfidenceScore({ rootIssue, blastGraph, confluencePages 
     const hasExplicitApprovalLabel = labels.some((l) => APPROVAL_KEYWORDS.some((k) => l === k || l.includes(`${k}-approved`) || l.includes('signoff') || l.includes('sign-off')));
     const hasInferredApprovalComment = hasTextMatch(commentText, APPROVAL_KEYWORDS);
     if (!hasExplicitApprovalLabel && !hasInferredApprovalComment) {
+      approvalProvenance = 'missing';
       p2Earned -= 12;
       missingApprovals.push('Security / Risk Sign-off');
       p2Deductions.push('-12 pts: No documented approval label or sign-off comment found');
     } else if (!hasExplicitApprovalLabel && hasInferredApprovalComment) {
+      approvalProvenance = 'inferred';
       p2Earned -= 4;
       p2Deductions.push('-4 pts: Approval inferred from comments only (attach formal approval label for full credit)');
     }
@@ -392,7 +395,7 @@ export function computeConfidenceScore({ rootIssue, blastGraph, confluencePages 
     driftReport,
     missingEvidence,
     provenanceSummary: {
-      approvals: Array.isArray(approvals) && approvals.length > 0 ? 'explicit' : (p2Earned === 25 ? 'explicit' : 'inferred'),
+      approvals: approvalProvenance,
       rollback: hasExplicitRollback ? 'explicit' : (hasInferredRollback ? 'inferred' : 'missing'),
       tests: hasExplicitTests ? 'explicit' : (hasInferredTests ? 'inferred' : 'missing')
     },

@@ -49,7 +49,7 @@ In fintech, payments, and regulated engineering, marking a Jira ticket "Done" do
 - [`src/mcpHandlers.js`](src/mcpHandlers.js) — `rovo:mcp` action handlers.
 - [`src/resolvers.js`](src/resolvers.js) — 2-hop Jira REST v3 + Confluence v2 + Forge KVS resolvers + **Fintech Sandbox Mode** (`PAY-1042`, `PAY-1039`, `PAY-1031`).
 - [`static/contextgate-ui/`](static/contextgate-ui/) — React + Vite Forge Custom UI command center.
-- [`tests/engine.test.js`](tests/engine.test.js) — Unit tests (`node --test`, 18/18 passing).
+- [`tests/engine.test.js`](tests/engine.test.js) — Unit tests (`node --test`, 19/19 passing).
 
 ---
 
@@ -69,7 +69,7 @@ In fintech, payments, and regulated engineering, marking a Jira ticket "Done" do
 
 1. **Install ContextGate** onto any Jira + Confluence Cloud test site via the **[Production Distribution Link](https://developer.atlassian.com/console/install/4b7e795d-fc46-4b11-bef2-c2d2f9db4754?signature=AYABeDnmryhiSshs4h7nLsJoHvoAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBnTLskDgFv2iW6aAO2uJPdgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDBxGJnAjGL0%2FMq7H6AIBEIA7TirJPlLa%2Fyx6aksmIAs4zUGMjkoV4jphSAats9AKHUZMaOVIT1KLcPqQkADAUGwceRtsjJj6QZAE3FYAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEZ3ufgAIyOca4ssCSYVWMJAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMUHYYHbUX1TRQ437UAgEQgDtBSUis0Jyf5SF%2Fr%2F94javp8KVY9dXQz%2Be8RRMW0M%2FQ6pfX9iZGEJxxRSN2uGhFcqJadTcuOdafseU4gwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAdxmxLnfOgMUDNQaXXI8w8kAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyMoEl1vGTS6t%2BoFdQCARCAOzPbsIoXT1UypY7F4mj8645d0RVvWcRtAdPAPbaQDhRINXko1cWK4rUy3q8Eh0z3XIdWh7wliKR87p3%2FAgAAAAAMAAAQAAAAAAAAAAAAAAAAAAEOPl968Wq1awQCES9exhT%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADIiTSljjHHDD2Jp%2BObXoR18dW9sx6jfFL2dTLCygIrZ3l8ZwNpWJGGZzOA%2FWsE%2Bj%2F6dUcMltkYhItExhJzMePvbs1c%3D&product=confluence&product=jira)**.
 2. Open any Jira project → click **ContextGate** in the left navigation (or open any Jira ticket → **ContextGate Release Check** panel).
-3. Test directly on your live Jira & Confluence issues, **or** click **Load Fintech Sandbox** in the top bar.
+3. Test directly on your live Jira & Confluence issues, **or** click **Load Fintech Sandbox** in the top bar *(Note: issue keys `PAY-1042`, `PAY-1039`, and `PAY-1031` are reserved by design for the deterministic Fintech Sandbox when queried without forcing live mode).*
 
 ### What Judges Should Look For (3 Release Outcomes)
 - **`PAY-1042` (`63/100 · BLOCKED — DO NOT SHIP`):** Caught upstream security blocker `SEC-318`, 7 connected downstream items, `ADR-047 v6` Confluence spec drift (`SPEC_DRIFT_DETECTED`), and clickable blast-radius map.
