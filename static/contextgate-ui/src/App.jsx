@@ -58,6 +58,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [evaluatedAt, setEvaluatedAt] = useState(null);
   const [exporting, setExporting] = useState(false);
   const modalRef = useRef(null);
 
@@ -72,6 +73,7 @@ export default function App() {
       .then(([res, history]) => {
         if (!active) return;
         setOverview(res);
+        setEvaluatedAt(new Date().toISOString().slice(11, 16) + ' UTC');
         setAuditHistory(Array.isArray(history) ? history : []);
         setSelectedIndex(0);
         setSelectedNode(res.items?.[0]?.blastGraph?.nodes?.[0] || null);
@@ -272,6 +274,16 @@ export default function App() {
     summary: confidence.verdict
   };
   const twgMode = current.teamworkContext?.mode || (current.teamworkContext?.available ? 'LIVE' : (dataMode === 'SANDBOX' ? 'SANDBOX' : 'FALLBACK'));
+  const healthCounts = overview.items.reduce(
+    (acc, item) => {
+      const s = item.confidence?.releaseGate?.status || (item.confidence?.verdictTone === 'success' ? 'PASS' : (item.confidence?.verdictTone === 'warning' ? 'HOLD' : 'BLOCKED'));
+      if (s === 'BLOCKED') acc.blocked += 1;
+      else if (s === 'HOLD') acc.hold += 1;
+      else acc.ready += 1;
+      return acc;
+    },
+    { blocked: 0, hold: 0, ready: 0 }
+  );
 
   return (
     <div className="app-shell">
@@ -325,6 +337,19 @@ export default function App() {
         </div>
       )}
 
+      {/* Release Health Summary Bar */}
+      <div className="health-bar" role="region" aria-label="Release Health Summary">
+        <div className="health-counts">
+          <span className="health-total">{overview.items.length} {overview.items.length === 1 ? 'Release Checked' : 'Releases Checked'}</span>
+          <span className="health-pill tone-danger">{healthCounts.blocked} Blocked</span>
+          <span className="health-pill tone-warning">{healthCounts.hold} Conditional Hold</span>
+          <span className="health-pill tone-success">{healthCounts.ready} Ready to Ship</span>
+        </div>
+        <div className="health-meta mono">
+          Synced {evaluatedAt || 'just now'} | {dataMode === 'LIVE' ? 'Live Jira + Confluence' : 'Built-in Fintech Sandbox'}
+        </div>
+      </div>
+
       {/* Release Switcher */}
       {overview.items.length > 1 && (
         <div className="release-tabs">
@@ -350,17 +375,34 @@ export default function App() {
         <div className={`card kpi-confidence card-accent-${gate.tone}`}>
           <ScoreGauge score={confidence.score} verdictTone={gate.tone} />
           <div className="kpi-copy">
-            <div className="eyebrow">RELEASE VERDICT · CONFIDENCE {confidence.score}/100</div>
+            <div className="eyebrow">RELEASE VERDICT ({confidence.score}/100)</div>
             <div className="gate-row">
               <span className={`verdict-badge tone-${gate.tone}`}>
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  {gate.status === 'PASS' ? (
+                    <path d="M13.5 4.5L6.5 11.5L3 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  ) : gate.status === 'HOLD' ? (
+                    <path d="M8 2.2L14.5 13.5H1.5L8 2.2ZM8 6.5V9.5M8 11.6H8.01" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                  ) : (
+                    <path d="M8 1.8L14 4.2V8.2C14 11.4 11.4 13.8 8 14.5C4.6 13.8 2 11.4 2 8.2V4.2L8 1.8ZM6 6L10 10M10 6L6 10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                  )}
+                </svg>
                 {gate.label}
               </span>
             </div>
             <p className="kpi-note">
               {gate.triggeredRules?.length > 0
-                ? gate.triggeredRules.map((r) => r.reason).join(' · ')
+                ? gate.triggeredRules.map((r) => r.reason).join(' ')
                 : gate.summary}
             </p>
+            <div className="rule-precedence-row">
+              {gate.triggeredRules?.map((r) => (
+                <span key={r.ruleId} className={`rule-chip tone-${r.severity === 'BLOCKED' ? 'danger' : 'warning'}`}>
+                  {r.ruleId}
+                </span>
+              ))}
+              <span className="rule-order-note">Priority: Blocked &gt; Hold &gt; Ready</span>
+            </div>
           </div>
         </div>
 

@@ -20,7 +20,7 @@ In fintech, payments, and regulated engineering, marking a Jira ticket "Done" do
 1. **Interactive Blast-Radius Graph:** 2-hop cycle-safe BFS traversal across Jira `issuelinks` (`blocks`, `is blocked by`, `relates to`), `subtasks`, and `parent` epics (with reverse-mirror edge deduplication), highlighting open blockers and cross-team impact.
 2. **Separated Confidence Score (0–100) & Deterministic Release Gate:**
    - **Confidence Score (`0–100`):** Quantifies evidence completeness across 5 weighted pillars (`HIGH >= 85`, `MODERATE 60–84`, `LOW < 60`):
-   - **Release Gate (`PASS` / `HOLD` / `BLOCKED`):** Independently enforces hard policy rules (`GATE-G1`: zero open blockers, `GATE-G2`: zero `SPEC_DRIFT_DETECTED`, `GATE-G3`: score threshold)—so even an `88/100` release is strictly `BLOCKED` while a security blocker remains open.
+   - **Release Gate (`PASS` / `CONDITIONAL HOLD` / `BLOCKED`):** Independently enforces hard policy rules (`GATE-G1`: zero open blockers, `GATE-G2`: zero `SPEC_DRIFT_DETECTED`, `GATE-G3`: score threshold, `GATE-G4`: zero unresolved HIGH sign-offs)—so even an `88/100` release is strictly `BLOCKED` while a security blocker remains open, and a `92/100` release enters `CONDITIONAL HOLD` when sign-off is pending.
 
 | Pillar | Weight | What It Verifies Deterministically |
 | :--- | :---: | :--- |
@@ -41,15 +41,15 @@ In fintech, payments, and regulated engineering, marking a Jira ticket "Done" do
 
 ## Architecture
 
-- [`manifest.yml`](manifest.yml) — `jira:projectPage`, `jira:issuePanel`, `rovo:mcp`, 3 `action` modules, `nodejs24.x`, read-only + `storage:app` + Teamwork Graph scopes.
-- [`src/engine/blastRadius.js`](src/engine/blastRadius.js) — Cycle-safe BFS dependency graph & reverse-mirror edge deduplication.
-- [`src/engine/confidenceEngine.js`](src/engine/confidenceEngine.js) — Weighted 5-pillar Confidence Score, independent `evaluateReleaseGate()` rules, and Confluence spec-drift detector.
-- [`src/engine/auditReport.js`](src/engine/auditReport.js) — Canonical 64-char SHA-256 Audit Dossier builder & `verifyAuditDossier()` tamper detector.
-- [`src/engine/teamworkGraph.js`](src/engine/teamworkGraph.js) — Curated `requestTeamworkGraph()` enrichment layer (`LIVE` / `SANDBOX` / `FALLBACK`).
-- [`src/mcpHandlers.js`](src/mcpHandlers.js) — `rovo:mcp` action handlers.
-- [`src/resolvers.js`](src/resolvers.js) — 2-hop Jira REST v3 + Confluence v2 + Forge KVS resolvers + **Fintech Sandbox Mode** (`PAY-1042`, `PAY-1039`, `PAY-1031`).
-- [`static/contextgate-ui/`](static/contextgate-ui/) — React + Vite Forge Custom UI command center.
-- [`tests/engine.test.js`](tests/engine.test.js) — Unit tests (`node --test`, 19/19 passing).
+- [`manifest.yml`](manifest.yml): Jira project page, issue panel, `rovo:mcp`, 3 actions, `nodejs24.x`, read-only Jira/Confluence, `storage:app`, and Teamwork Graph scopes.
+- [`src/engine/blastRadius.js`](src/engine/blastRadius.js): Cycle-safe BFS dependency map with reverse-mirror deduplication.
+- [`src/engine/confidenceEngine.js`](src/engine/confidenceEngine.js): Weighted 5-part Readiness Score, independent `evaluateReleaseGate()` rules (`G1` through `G4`), word-boundary provenance checks, and Confluence spec-drift detector.
+- [`src/engine/auditReport.js`](src/engine/auditReport.js): Canonical SHA-256 checksum Audit Dossier builder and verification helper.
+- [`src/engine/teamworkGraph.js`](src/engine/teamworkGraph.js): `requestTeamworkGraph()` user work-context helper (`LIVE`, `SANDBOX`, `FALLBACK`).
+- [`src/mcpHandlers.js`](src/mcpHandlers.js): `rovo:mcp` action handlers.
+- [`src/resolvers.js`](src/resolvers.js): Jira REST v3, Confluence v2, and Forge KVS resolvers plus Fintech Sandbox (`PAY-1042`, `PAY-1039`, `PAY-1031`).
+- [`static/contextgate-ui/`](static/contextgate-ui/): React and Vite Forge Custom UI.
+- [`tests/engine.test.js`](tests/engine.test.js): Unit tests (`node --test`, 19/19 passing).
 
 ---
 

@@ -120,15 +120,16 @@ export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
           const mx = (x1 + x2) / 2;
           const my = (y1 + y2) / 2;
           const pathD = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
+          const isRipple = (e.from.depth || 0) >= 1 || (e.to.depth || 0) >= 2;
 
           return (
             <g key={e.id}>
               <path
                 d={pathD}
                 fill="none"
-                stroke={e.isBlocker ? '#f43f5e' : 'rgba(148, 163, 184, 0.36)'}
+                stroke={e.isBlocker ? '#f43f5e' : (isRipple ? 'rgba(148, 163, 184, 0.28)' : 'rgba(148, 163, 184, 0.48)')}
                 strokeWidth={e.isBlocker ? 2 : 1.4}
-                strokeDasharray={e.isBlocker ? '6 4' : undefined}
+                strokeDasharray={e.isBlocker ? '6 4' : (isRipple ? '2 4' : undefined)}
                 className={e.isBlocker ? 'edge-blocker-flow' : undefined}
                 markerEnd={e.isBlocker ? 'url(#arrow-blocker)' : 'url(#arrow-normal)'}
               />
