@@ -65,6 +65,18 @@ In fintech, payments, and regulated engineering, marking a Jira ticket "Done" do
 
 ---
 
+## Live Jira Cloud Verification (`v2.13.0` Production)
+
+Verified directly inside an Atlassian Cloud site (`contextgate.atlassian.net`, project `SAM1`) across both the **Project Page** and **Issue Panel**:
+- **Live Jira and Confluence:** Loaded `● LIVE JIRA + CONFLUENCE` on `SAM1-11` (`76/100`, `BLOCKED` by `SAM1-12` via `GATE-G1/G3/G4`) and linked Confluence page `ADR-047` (`UPDATED_DURING_DEV`), plus `6 Releases Checked` (`6 Blocked`) in the Project Page.
+- **Live Teamwork Graph:** Connected via `requestTeamworkGraph()` (`LIVE GRAPH`, `atlassianUserAssignedJiraWorkItems`, `Nodes: 3`).
+- **Live Rovo MCP Output:** `analyze-release-blast-radius` returned `dataMode: "LIVE"`, `confidenceScore: 76`, `releaseGate.status: "BLOCKED"`, and `teamworkGraphMode: "LIVE"`.
+- **Forge KVS Persistence:** Generated `CG-SAM1-11-004B41094BA2` inside Jira (`✓ SHA-256 VERIFIED INTACT`) and persisted to `@forge/kvs` (`4 KVS SAVED`).
+
+![Live Jira Cloud SAM1 Verification](docs/screenshots/05_live_jira_sam1.png)
+
+---
+
 ## Try It in 2 Minutes (Judge Quick-Start)
 
 1. **Install ContextGate** onto any Jira + Confluence Cloud test site via the **[Production Distribution Link](https://developer.atlassian.com/console/install/4b7e795d-fc46-4b11-bef2-c2d2f9db4754?signature=AYABeDnmryhiSshs4h7nLsJoHvoAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBnTLskDgFv2iW6aAO2uJPdgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDBxGJnAjGL0%2FMq7H6AIBEIA7TirJPlLa%2Fyx6aksmIAs4zUGMjkoV4jphSAats9AKHUZMaOVIT1KLcPqQkADAUGwceRtsjJj6QZAE3FYAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEZ3ufgAIyOca4ssCSYVWMJAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMUHYYHbUX1TRQ437UAgEQgDtBSUis0Jyf5SF%2Fr%2F94javp8KVY9dXQz%2Be8RRMW0M%2FQ6pfX9iZGEJxxRSN2uGhFcqJadTcuOdafseU4gwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAdxmxLnfOgMUDNQaXXI8w8kAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyMoEl1vGTS6t%2BoFdQCARCAOzPbsIoXT1UypY7F4mj8645d0RVvWcRtAdPAPbaQDhRINXko1cWK4rUy3q8Eh0z3XIdWh7wliKR87p3%2FAgAAAAAMAAAQAAAAAAAAAAAAAAAAAAEOPl968Wq1awQCES9exhT%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADIiTSljjHHDD2Jp%2BObXoR18dW9sx6jfFL2dTLCygIrZ3l8ZwNpWJGGZzOA%2FWsE%2Bj%2F6dUcMltkYhItExhJzMePvbs1c%3D&product=confluence&product=jira)**.
