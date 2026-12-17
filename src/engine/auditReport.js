@@ -58,7 +58,7 @@ export function computeCanonicalSha256(canonicalPayload) {
 }
 
 /**
- * Generates an immutable, cryptographically verifiable Fintech Change & Audit Dossier.
+ * Generates a tamper-evident canonical SHA-256 Fintech Change & Audit Dossier.
  */
 export function createAuditDossier({
   rootIssue,
@@ -150,7 +150,7 @@ export function verifyAuditDossier(dossier) {
     snapshotId: dossier.snapshotId,
     expectedHash: expected,
     recomputedHash: verifiedHash,
-    reason: valid ? 'Canonical SHA-256 signature verified intact.' : 'Hash mismatch: dossier content was altered.'
+    reason: valid ? 'Canonical SHA-256 checksum verified intact.' : 'Hash mismatch: dossier content was altered.'
   };
 }
 
@@ -172,7 +172,7 @@ function buildAuditMarkdown(snapshotId, integrityHash, data) {
     `- ${data.releaseGate.summary || data.verdict}`,
     ``,
     `## 2. Blast Radius Summary`,
-    `- **Impacted Work Items:** ${data.blastMetrics.impactedNodes ?? Math.max(0, (data.blastMetrics.totalNodes || 1) - 1)} downstream (+ root \`${data.issueKey}\`; max depth ${data.blastMetrics.maxDepthReached || 1}; ${data.blastMetrics.directNeighbors} direct, ${data.blastMetrics.transitiveNodes} transitive)`,
+    `- **Impacted Work Items:** ${data.blastMetrics.impactedNodes ?? Math.max(0, (data.blastMetrics.totalNodes || 1) - 1)} downstream (+ root \`${data.issueKey}\`; max depth ${data.blastMetrics.maxDepthReached ?? 0}; ${data.blastMetrics.directNeighbors} direct, ${data.blastMetrics.transitiveNodes} transitive)`,
     `- **Impacted Teams / Components:** ${data.blastMetrics.impactedTeams.join(', ')}`,
     `- **Cross-Project Footprint:** ${data.blastMetrics.crossProjectCount > 0 ? data.blastMetrics.crossProjectKeys.join(', ') : 'Single Project'}`,
     `- **Open Blockers:** ${data.blastMetrics.openBlockerCount}`,

@@ -56,11 +56,14 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [mcpPreview, setMcpPreview] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadError(null);
     Promise.all([
       fetchContextOverview({ useDemo }),
       fetchAuditHistory()
@@ -73,13 +76,26 @@ export default function App() {
         setSelectedNode(res.items?.[0]?.blastGraph?.nodes?.[0] || null);
         setMcpPreview(null);
       })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(err?.message || 'Unable to load Jira release context.');
+      })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [useDemo]);
+  }, [useDemo, reloadTick]);
+
+  useEffect(() => {
+    if (!dossier) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setDossier(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [dossier]);
 
   const current = overview?.items?.[selectedIndex] || null;
 
@@ -112,7 +128,8 @@ export default function App() {
           gateStatus: result.releaseGate?.status,
           verdict: result.verdict,
           generatedAt: result.generatedAt,
-          mode: result.mode
+          mode: result.mode,
+          persisted: result.persisted !== false
         },
         ...prev.filter((h) => h.snapshotId !== result.snapshotId)
       ].slice(0, 6));
@@ -198,6 +215,21 @@ export default function App() {
     );
   }
 
+  if (loadError) {
+    return (
+      <div className="app-shell">
+        <div className="empty-card">
+          <h2>Could not load Jira release data</h2>
+          <p className="kpi-note">{loadError}</p>
+          <div className="topbar-actions">
+            <button className="btn-ghost" onClick={() => setReloadTick((t) => t + 1)}>Retry</button>
+            <button className="btn-primary" onClick={() => setUseDemo(true)}>Load Fintech Sandbox</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!current) {
     return (
       <div className="app-shell">
@@ -263,7 +295,7 @@ export default function App() {
             {useDemo ? '← Switch to Live Jira' : 'Load Fintech Sandbox'}
           </button>
           <button className="btn-primary" onClick={handleExportDossier} disabled={exporting}>
-            {exporting ? 'Signing SHA-256…' : 'Generate Audit Dossier'}
+            {exporting ? 'Generating Checksum…' : 'Generate Audit Dossier'}
           </button>
         </div>
       </header>
@@ -487,8 +519,8 @@ export default function App() {
         <div className="card">
           <div className="panel-head">
             <div>
-              <h2>Team Ownership (Teamwork Graph)</h2>
-              <p className="panel-sub">Team collaborators via <span className="mono">requestTeamworkGraph()</span>.</p>
+              <h2>Connected User Context (Teamwork Graph)</h2>
+              <p className="panel-sub">Active user work context via <span className="mono">requestTeamworkGraph()</span>.</p>
             </div>
             <span className={`drift-pill ${twgMode === 'LIVE' ? 'drift-ALIGNED' : (twgMode === 'SANDBOX' ? 'drift-SANDBOX' : 'drift-STALE')}`}>
               {twgMode === 'LIVE' ? 'LIVE GRAPH' : (twgMode === 'SANDBOX' ? 'SANDBOX · DEMO PERSONAS' : 'FALLBACK')}
@@ -529,7 +561,7 @@ export default function App() {
             {[
               { name: 'analyze-release-blast-radius', desc: 'Confidence, Release Gate & blast footprint' },
               { name: 'check-confluence-spec-drift', desc: 'Confluence spec version vs Jira drift' },
-              { name: 'generate-audit-dossier', desc: 'Signed SHA-256 snapshot in Forge KVS' }
+              { name: 'generate-audit-dossier', desc: 'SHA-256 audit snapshot in Forge KVS' }
             ].map((tool) => (
               <button
                 key={tool.name}
@@ -547,22 +579,24 @@ export default function App() {
         </div>
       </section>
 
-      {/* Recent Signed Audit Snapshots (Forge KVS) */}
+      {/* Recent Audit Snapshots */}
       {auditHistory.length > 0 && (
         <section className="card">
           <div className="panel-head">
             <div>
-              <h2>Signed Audit Snapshot Trail (Forge KVS)</h2>
-              <p className="panel-sub">Immutable release readiness snapshots with SHA-256 integrity hashes.</p>
+              <h2>Verifiable Audit Snapshot Trail</h2>
+              <p className="panel-sub">Tamper-evident release readiness snapshots verified by canonical SHA-256 checksum.</p>
             </div>
-            <span className="mono badge-outline">{auditHistory.length} SAVED</span>
+            <span className="mono badge-outline">
+              {auditHistory.some((s) => s.persisted === false) ? `${auditHistory.length} LOCAL PREVIEW` : `${auditHistory.length} KVS SAVED`}
+            </span>
           </div>
           <div className="snapshot-strip">
             {auditHistory.map((snap) => (
               <div key={snap.snapshotId} className="snapshot-pill">
                 <span className="mono snapshot-id">{snap.snapshotId}</span>
                 <span className="snapshot-meta">
-                  {snap.score}/100 · {snap.gateStatus || snap.verdict} · {snap.generatedAt?.slice(0, 16).replace('T', ' ')} UTC
+                  {snap.score}/100 · {snap.gateStatus || snap.verdict} · {snap.generatedAt?.slice(0, 16).replace('T', ' ')} UTC · {snap.persisted === false ? 'Browser Preview' : 'Forge KVS'}
                 </span>
               </div>
             ))}
@@ -573,11 +607,17 @@ export default function App() {
       {/* Audit Dossier Drawer / Modal */}
       {dossier && (
         <div className="modal-backdrop" onClick={() => setDossier(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dossier-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-head">
               <div>
-                <div className="eyebrow">IMMUTABLE CHANGE TRACEABILITY SNAPSHOT ({dossier.hashAlgorithm || 'SHA-256'})</div>
-                <h3>{dossier.snapshotId}</h3>
+                <div className="eyebrow">TAMPER-EVIDENT AUDIT SNAPSHOT ({dossier.hashAlgorithm || 'SHA-256'} CHECKSUM)</div>
+                <h3 id="dossier-modal-title">{dossier.snapshotId}</h3>
               </div>
               <div className="modal-actions">
                 <button className="btn-ghost" onClick={handleVerifyHash}>Verify SHA-256</button>

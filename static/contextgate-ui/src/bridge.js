@@ -170,6 +170,7 @@ async function buildLocalAuditDossier(analysis) {
     snapshotId,
     hashAlgorithm: 'SHA-256',
     integrityHash,
+    persisted: false,
     ...payload,
     markdown: lines.join('\n')
   };

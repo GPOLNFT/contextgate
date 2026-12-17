@@ -379,3 +379,60 @@ test('buildBlastRadiusGraph traverses classic customfield_10014 Epic Links clean
   const subEdge = graph.edges.find((e) => e.target === 'PAY-202');
   assert.equal(subEdge.isBlocker, false);
 });
+
+test('PAY-1039 triggers GATE-G4 CONDITIONAL HOLD when HIGH sign-off evidence is pending', () => {
+  const root = FINTECH_DEMO_ISSUES['PAY-1039'];
+  const blastGraph = buildBlastRadiusGraph(root, FINTECH_DEMO_ISSUES, 2);
+  const confidence = computeConfidenceScore({
+    rootIssue: root,
+    blastGraph,
+    confluencePages: FINTECH_DEMO_CONFLUENCE['PAY-1039'],
+    approvals: FINTECH_DEMO_APPROVALS['PAY-1039']
+  });
+
+  assert.equal(confidence.score, 92);
+  assert.equal(confidence.releaseGate.status, 'HOLD');
+  assert.equal(confidence.releaseGate.label, 'CONDITIONAL HOLD');
+  assert.equal(confidence.releaseGate.triggeredRules[0].ruleId, 'GATE-G4');
+});
+
+test('Word-boundary matching avoids substring false positives like "latest" matching "test" and tracks provenance', () => {
+  const synthetic = {
+    key: 'FIN-99',
+    fields: {
+      summary: 'Deploy latest pricing tier configuration',
+      description: 'Update fee schedule using the latest schema version.',
+      assignee: { displayName: 'Alex' },
+      labels: [],
+      created: '2026-12-01T00:00:00.000Z',
+      updated: '2026-12-02T00:00:00.000Z'
+    }
+  };
+  const blastGraph = buildBlastRadiusGraph(synthetic, { 'FIN-99': synthetic }, 2);
+  const confidence = computeConfidenceScore({ rootIssue: synthetic, blastGraph, confluencePages: [], comments: [] });
+  assert.equal(confidence.provenanceSummary.rollback, 'missing');
+  assert.equal(confidence.provenanceSummary.tests, 'missing');
+  assert.equal(confidence.pillars.find((p) => p.id === 'evidence').earned, 0);
+});
+
+test('evaluateConfluenceDrift deduplicates duplicate Confluence page IDs cleanly', () => {
+  const root = FINTECH_DEMO_ISSUES['PAY-1042'];
+  const dupPage = { ...FINTECH_DEMO_CONFLUENCE['PAY-1042'][0] };
+  const drift = evaluateConfluenceDrift(root, [dupPage, dupPage]);
+  assert.equal(drift.linkedCount, 1);
+  assert.equal(drift.postDevModifiedCount, 1);
+  assert.equal(drift.status, 'DRIFT');
+});
+
+test('createAuditDossier reports max depth 0 cleanly for isolated single-node releases like PAY-1031', () => {
+  const root = FINTECH_DEMO_ISSUES['PAY-1031'];
+  const blastGraph = buildBlastRadiusGraph(root, FINTECH_DEMO_ISSUES, 2);
+  const confidence = computeConfidenceScore({
+    rootIssue: root,
+    blastGraph,
+    confluencePages: FINTECH_DEMO_CONFLUENCE['PAY-1031'],
+    approvals: FINTECH_DEMO_APPROVALS['PAY-1031']
+  });
+  const dossier = createAuditDossier({ rootIssue: root, blastGraph, confidence, mode: 'SANDBOX' });
+  assert.match(dossier.markdown, /max depth 0;/);
+});

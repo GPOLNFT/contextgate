@@ -46,11 +46,13 @@ export async function fetchConfluencePagesForIssue(issueKey) {
     if (!res.ok) return [];
     const links = await res.json();
     const pages = [];
+    const seenPageIds = new Set();
 
     for (const link of links) {
       const url = link.object?.url || '';
       const pageId = extractConfluencePageId(link);
-      if (!pageId) continue;
+      if (!pageId || seenPageIds.has(pageId)) continue;
+      seenPageIds.add(pageId);
 
       try {
         const confRes = await api.asUser().requestConfluence(
@@ -143,7 +145,8 @@ async function fetchJiraIssuesBatch(keys) {
  */
 export async function hydrateIssueNeighborhood(rootIssue, initialLookup = {}, maxHydrated = 24) {
   const issueLookup = { ...initialLookup, [rootIssue.key]: rootIssue };
-  const hop1Keys = collectLinkedKeys(rootIssue).filter((k) => !issueLookup[k]).slice(0, 12);
+  const hop1Budget = Math.min(12, Math.max(0, maxHydrated - Object.keys(issueLookup).length));
+  const hop1Keys = collectLinkedKeys(rootIssue).filter((k) => !issueLookup[k]).slice(0, hop1Budget);
   Object.assign(issueLookup, await fetchJiraIssuesBatch(hop1Keys));
 
   // Depth 2 hydration from all hydrated hop-1 neighbors
@@ -384,11 +387,12 @@ resolver.define('getProjectOverview', async ({ payload, context }) => {
 
 resolver.define('generateAuditSnapshot', async ({ payload }) => {
   const issueKey = payload?.issueKey || 'PAY-1042';
-  const analysis = payload?.useDemo || FINTECH_DEMO_ISSUES[issueKey]
+  const useSandbox = payload?.useDemo === true || (payload?.useDemo !== false && Boolean(FINTECH_DEMO_ISSUES[issueKey]));
+  const analysis = useSandbox
     ? analyzeDemoIssue(issueKey, { isFallback: false })
     : await analyzeLiveIssue(issueKey);
 
-  const rootIssue = FINTECH_DEMO_ISSUES[issueKey] || {
+  const rootIssue = (useSandbox && FINTECH_DEMO_ISSUES[issueKey]) || {
     key: analysis.issue.key,
     fields: {
       summary: analysis.issue.summary,
@@ -404,6 +408,7 @@ resolver.define('generateAuditSnapshot', async ({ payload }) => {
     mode: analysis.dataMode || analysis.mode
   });
 
+  let persisted = false;
   try {
     const existing = (await kvs.get('audit-snapshots-index')) || [];
     const updated = [
@@ -421,16 +426,43 @@ resolver.define('generateAuditSnapshot', async ({ payload }) => {
     ].slice(0, 20);
     await kvs.set('audit-snapshots-index', updated);
     await kvs.set(`audit-snapshot:${dossier.snapshotId}`, dossier);
-  } catch {
-    // Allow non-Forge local test invocations without failing
+    persisted = true;
+  } catch (err) {
+    console.warn('ContextGate KVS snapshot persist skipped:', err?.message || String(err));
   }
 
-  return dossier;
+  return { ...dossier, persisted };
 });
 
 resolver.define('verifyAuditSnapshot', async ({ payload }) => {
   if (payload?.dossier) {
-    return verifyAuditDossier(payload.dossier);
+    const localCheck = verifyAuditDossier(payload.dossier);
+    let kvsMatch = null;
+    if (localCheck.valid && payload.dossier.snapshotId) {
+      try {
+        const stored = await kvs.get(`audit-snapshot:${payload.dossier.snapshotId}`);
+        if (stored?.integrityHash) {
+          kvsMatch = String(stored.integrityHash).toUpperCase() === localCheck.expectedHash;
+          if (!kvsMatch) {
+            return {
+              ...localCheck,
+              valid: false,
+              kvsMatch: false,
+              reason: 'Checksum mismatch against stored Forge KVS snapshot.'
+            };
+          }
+        }
+      } catch {
+        // KVS comparison optional when running offline/outside Forge runtime
+      }
+    }
+    return {
+      ...localCheck,
+      kvsMatch,
+      reason: kvsMatch === true
+        ? 'Canonical SHA-256 checksum verified against Forge KVS snapshot.'
+        : localCheck.reason
+    };
   }
   const snapshotId = payload?.snapshotId;
   if (!snapshotId) {
@@ -441,7 +473,7 @@ resolver.define('verifyAuditSnapshot', async ({ payload }) => {
     if (!stored) {
       return { valid: false, algorithm: 'SHA-256', snapshotId, reason: 'Snapshot not found in Forge KVS.' };
     }
-    return verifyAuditDossier(stored);
+    return { ...verifyAuditDossier(stored), kvsMatch: true };
   } catch (err) {
     return { valid: false, algorithm: 'SHA-256', snapshotId, reason: err.message };
   }

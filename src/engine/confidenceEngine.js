@@ -45,8 +45,12 @@ export function sanitizeAuthorLabel(authorId, displayName) {
 }
 
 function hasTextMatch(text, keywords) {
-  const lower = (text || '').toLowerCase();
-  return keywords.some((kw) => lower.includes(kw));
+  const raw = String(text || '');
+  if (!raw) return false;
+  return keywords.some((kw) => {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`\\b${escaped}\\b`, 'i').test(raw);
+  });
 }
 
 function extractPlainDescription(description) {
@@ -83,10 +87,28 @@ export function evaluateConfluenceDrift(rootIssue, confluencePages = []) {
     };
   }
 
+  // Deduplicate linked Confluence pages by ID (preferring latest update / highest version)
+  const dedupedMap = new Map();
+  for (const page of confluencePages) {
+    if (!page?.id) continue;
+    const key = String(page.id);
+    const existing = dedupedMap.get(key);
+    if (!existing) {
+      dedupedMap.set(key, page);
+    } else {
+      const prevTs = existing.lastUpdated ? new Date(existing.lastUpdated).getTime() : 0;
+      const nextTs = page.lastUpdated ? new Date(page.lastUpdated).getTime() : 0;
+      if (nextTs >= prevTs || (page.version || 0) > (existing.version || 0)) {
+        dedupedMap.set(key, page);
+      }
+    }
+  }
+  const uniquePages = Array.from(dedupedMap.values());
+
   let postDevModifiedCount = 0;
   let staleCount = 0;
 
-  const evaluatedPages = confluencePages.map((page) => {
+  const evaluatedPages = uniquePages.map((page) => {
     const pageUpdated = page.lastUpdated ? new Date(page.lastUpdated).getTime() : null;
     let driftState = 'ALIGNED';
     let driftDetail = 'Spec matches current development window.';
@@ -174,17 +196,20 @@ export function computeConfidenceScore({ rootIssue, blastGraph, confluencePages 
       const pen = Math.min(25, Math.round((pending.length / approvals.length) * 25));
       p2Earned -= pen;
       pending.forEach((p) => missingApprovals.push(p.team || p.role));
-      p2Deductions.push(`-${pen} pts: Pending sign-off from ${missingApprovals.join(', ')}`);
+      p2Deductions.push(`-${pen} pts: Pending sign-off from ${missingApprovals.join(', ')} (explicit checklist)`);
     }
   } else {
-    // Infer deterministic governance gates from labels, comments, and cross-project blast radius
-    const hasApprovalEvidence = hasTextMatch(commentText, APPROVAL_KEYWORDS) || labels.some((l) => APPROVAL_KEYWORDS.some((k) => l.includes(k)));
-    if (!hasApprovalEvidence) {
+    const hasExplicitApprovalLabel = labels.some((l) => APPROVAL_KEYWORDS.some((k) => l === k || l.includes(`${k}-approved`) || l.includes('signoff') || l.includes('sign-off')));
+    const hasInferredApprovalComment = hasTextMatch(commentText, APPROVAL_KEYWORDS);
+    if (!hasExplicitApprovalLabel && !hasInferredApprovalComment) {
       p2Earned -= 12;
       missingApprovals.push('Security / Risk Sign-off');
-      p2Deductions.push('-12 pts: No documented approval/sign-off marker in labels or comments');
+      p2Deductions.push('-12 pts: No documented approval label or sign-off comment found');
+    } else if (!hasExplicitApprovalLabel && hasInferredApprovalComment) {
+      p2Earned -= 4;
+      p2Deductions.push('-4 pts: Approval inferred from comments only (attach formal approval label for full credit)');
     }
-    if (m.crossProjectCount > 0 && !hasApprovalEvidence) {
+    if (m.crossProjectCount > 0 && !hasExplicitApprovalLabel && !hasInferredApprovalComment) {
       p2Earned -= 8;
       missingApprovals.push(`Cross-project owner review (${m.crossProjectKeys.join(', ')})`);
       p2Deductions.push(`-${8} pts: Impacts ${m.crossProjectCount} external project(s) without cross-team sign-off`);
@@ -212,19 +237,30 @@ export function computeConfidenceScore({ rootIssue, blastGraph, confluencePages 
   }
   p3Earned = Math.max(0, p3Earned);
 
-  // Pillar 4: Verification & Rollback Evidence (15 pts)
+  // Pillar 4: Verification & Rollback Evidence (15 pts, distinguishes explicit labels vs inferred prose)
   let p4Earned = 0;
   const p4Deductions = [];
-  const hasRollback = hasTextMatch(combinedText, ROLLBACK_KEYWORDS) || labels.includes('rollback-ready');
-  const hasTests = hasTextMatch(combinedText, TEST_EVIDENCE_KEYWORDS) || labels.includes('qa-verified');
+  const hasExplicitRollback = labels.includes('rollback-ready');
+  const hasInferredRollback = !hasExplicitRollback && hasTextMatch(combinedText, ROLLBACK_KEYWORDS);
+  const hasRollback = hasExplicitRollback || hasInferredRollback;
 
-  if (hasRollback) {
+  const hasExplicitTests = labels.includes('qa-verified');
+  const hasInferredTests = !hasExplicitTests && hasTextMatch(combinedText, TEST_EVIDENCE_KEYWORDS);
+  const hasTests = hasExplicitTests || hasInferredTests;
+
+  if (hasExplicitRollback) {
     p4Earned += 8;
+  } else if (hasInferredRollback) {
+    p4Earned += 5;
+    p4Deductions.push('-3 pts: Rollback inferred from text only (add "rollback-ready" label for explicit verification)');
   } else {
     p4Deductions.push('-8 pts: No rollback / backout / feature-flag plan documented');
   }
-  if (hasTests) {
+  if (hasExplicitTests) {
     p4Earned += 7;
+  } else if (hasInferredTests) {
+    p4Earned += 4;
+    p4Deductions.push('-3 pts: Test evidence inferred from text only (add "qa-verified" label for explicit verification)');
   } else {
     p4Deductions.push('-7 pts: No staging / QA / reconciliation verification evidence found');
   }
@@ -355,7 +391,12 @@ export function computeConfidenceScore({ rootIssue, blastGraph, confluencePages 
     pillars,
     driftReport,
     missingEvidence,
-    formulaNote: 'Confidence Score (0–100) measures evidence completeness; Release Gate enforces hard blocker & spec-drift rules independently.'
+    provenanceSummary: {
+      approvals: Array.isArray(approvals) && approvals.length > 0 ? 'explicit' : (p2Earned === 25 ? 'explicit' : 'inferred'),
+      rollback: hasExplicitRollback ? 'explicit' : (hasInferredRollback ? 'inferred' : 'missing'),
+      tests: hasExplicitTests ? 'explicit' : (hasInferredTests ? 'inferred' : 'missing')
+    },
+    formulaNote: 'Confidence Score (0–100) distinguishes explicit labels/approvals from inferred prose; Release Gate enforces hard blocker, spec-drift & pending HIGH sign-off rules.'
   };
 }
 
@@ -393,6 +434,15 @@ export function evaluateReleaseGate({ score, openBlockers = [], driftReport = {}
       ruleId: 'GATE-G3',
       severity: 'HOLD',
       reason: `Confidence Score (${score}/100) is below auto-pass threshold (85).`
+    });
+  }
+
+  const highPending = (missingEvidence || []).filter((e) => e.severity === 'HIGH');
+  if (highPending.length > 0 && !triggeredRules.some((r) => r.ruleId === 'GATE-G2')) {
+    triggeredRules.push({
+      ruleId: 'GATE-G4',
+      severity: 'HOLD',
+      reason: `${highPending.length} required sign-off / high-priority gate(s) pending: ${highPending.map((e) => e.ref).join(', ')}.`
     });
   }
 

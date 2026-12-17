@@ -5,7 +5,8 @@ const ROLE_PALETTE = {
   blocker: { fill: '#180c11', stroke: 'rgba(244, 63, 94, 0.58)', badge: '#e11d48', label: 'BLOCKER' },
   impacted: { fill: '#16110a', stroke: 'rgba(245, 158, 11, 0.48)', badge: '#d97706', label: 'IMPACTED' },
   done: { fill: '#0a1612', stroke: 'rgba(16, 185, 129, 0.48)', badge: '#059669', label: 'VERIFIED' },
-  subtask: { fill: '#10121e', stroke: 'rgba(129, 140, 248, 0.48)', badge: '#4f46e5', label: 'SUBTASK' }
+  subtask: { fill: '#10121e', stroke: 'rgba(129, 140, 248, 0.48)', badge: '#4f46e5', label: 'SUBTASK' },
+  parent: { fill: '#141022', stroke: 'rgba(167, 139, 250, 0.5)', badge: '#7c3aed', label: 'PARENT EPIC' }
 };
 
 export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
@@ -62,18 +63,20 @@ export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
   return (
     <div className="graph-shell">
       <div className="graph-legend">
-        <span className="legend-item"><i className="dot dot-root" /> Root Change</span>
-        <span className="legend-item"><i className="dot dot-blocker" /> Open Blocker</span>
-        <span className="legend-item"><i className="dot dot-impacted" /> Impacted Item</span>
-        <span className="legend-item"><i className="dot dot-done" /> Completed / Verified</span>
-        <span className="legend-hint">Click any node to inspect ownership &amp; team blast</span>
+        <span className="legend-item"><i className="dot dot-root" /> Root</span>
+        <span className="legend-item"><i className="dot dot-blocker" /> Blocker</span>
+        <span className="legend-item"><i className="dot dot-impacted" /> Impacted</span>
+        <span className="legend-item"><i className="dot dot-subtask" /> Subtask</span>
+        <span className="legend-item"><i className="dot dot-parent" /> Epic</span>
+        <span className="legend-item"><i className="dot dot-done" /> Verified</span>
+        <span className="legend-hint">Click any node for details</span>
       </div>
 
       <svg
         className="blast-svg"
         viewBox={`0 0 ${layout.width} ${layout.height}`}
-        role="img"
-        aria-label="Interactive Jira Blast-Radius Dependency Graph"
+        role="group"
+        aria-label="Interactive Jira Dependency Map"
       >
         <defs>
           <pattern id="cg-dot-grid" width="20" height="20" patternUnits="userSpaceOnUse">
@@ -102,6 +105,12 @@ export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
         <text x="120" y="22" textAnchor="middle" className="lane-label">ORIGIN CHANGE</text>
         <text x="410" y="22" textAnchor="middle" className="lane-label">DEPTH 1 · DIRECT BLAST</text>
         <text x="700" y="22" textAnchor="middle" className="lane-label">DEPTH 2 · RIPPLE IMPACT</text>
+
+        {layout.nodes.length <= 1 && (
+          <text x="555" y={Math.round(layout.height / 2)} textAnchor="middle" className="empty-graph-hint">
+            No downstream dependencies or upstream blockers detected.
+          </text>
+        )}
 
         {layout.edges.map((e) => {
           const x1 = e.from.x + 92;
@@ -144,6 +153,7 @@ export default function BlastGraph({ graph, selectedNodeId, onSelectNode }) {
           if (node.role === 'root') palette = ROLE_PALETTE.root;
           else if (node.isDone) palette = ROLE_PALETTE.done;
           else if (node.role === 'blocker') palette = ROLE_PALETTE.blocker;
+          else if (node.role === 'parent') palette = ROLE_PALETTE.parent;
           else if (node.role === 'subtask') palette = ROLE_PALETTE.subtask;
 
           const isSelected = selectedNodeId === node.id;

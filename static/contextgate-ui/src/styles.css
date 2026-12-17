@@ -556,13 +556,21 @@ button {
 .dot-root { background: #38bdf8; }
 .dot-blocker { background: #f43f5e; }
 .dot-impacted { background: #f59e0b; }
+.dot-subtask { background: #818cf8; }
+.dot-parent { background: #a78bfa; }
 .dot-done { background: #10b981; }
 
 .blast-svg {
   width: 100%;
-  min-width: 600px;
+  min-width: 0;
   height: auto;
   display: block;
+}
+
+.empty-graph-hint {
+  fill: #64748b;
+  font-size: 12px;
+  font-family: var(--font-sans);
 }
 
 .lane-label {
@@ -1047,6 +1055,9 @@ button {
   border: 1px solid var(--border);
   border-radius: 11px;
   overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.58;
@@ -1114,5 +1125,12 @@ button {
 
   .legend-hint {
     margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

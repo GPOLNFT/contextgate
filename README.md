@@ -4,7 +4,7 @@
 > *Build with context. Ship with confidence.*  
 > 🎥 **[Watch Demo Video (2m 35s, YouTube)](https://www.youtube.com/watch?v=KuupYCToaNU)** · 🏆 **[Devpost Submission](https://devpost.com/software/contextgate-pe3nj7)**
 
-**ContextGate stops risky Jira releases before hidden cross-team blockers or outdated Confluence specs break production.** Built natively on **Atlassian Forge** (`Runs on Atlassian` eligible, zero external AI keys), it maps connected Jira issues into an interactive dependency map, verifies whether linked Confluence docs are outdated, exposes 3 Rovo MCP tools with Teamwork Graph context, and saves signed SHA-256 audit reports inside Atlassian Cloud.
+**ContextGate stops risky Jira releases before hidden cross-team blockers or outdated Confluence specs break production.** Built natively on **Atlassian Forge** (`Runs on Atlassian` eligible, zero external API keys), it follows a clear principle: **AI proposes, ContextGate verifies.** Rovo & external MCP agents can call ContextGate's deterministic tools (`analyze-release-blast-radius`, `check-confluence-spec-drift`, `generate-audit-dossier`), while ContextGate enforces auditable release rules and saves tamper-evident SHA-256 checksum snapshots in Forge KVS.
 
 ---
 
@@ -30,12 +30,12 @@ In fintech, payments, and regulated engineering, marking a Jira ticket "Done" do
 | **Verification & Rollback Evidence** | **15 pts** | Documented rollback/kill-switch strategy & QA/staging evidence |
 | **Subtask & Execution Hygiene** | **10 pts** | Completion of child subtasks before release |
 
-3. **Tamper-Evident Audit Dossier (`@forge/kvs`):** Generates canonical 64-character SHA-256 snapshot IDs (`CG-<ISSUE>-<HASH>`) and downloadable `.md` dossiers with built-in **Verify SHA-256** tamper detection for internal change reviews *(provides change traceability evidence; does not constitute legal or regulatory certification)*.
+3. **Tamper-Evident Audit Dossier (`@forge/kvs`):** Generates canonical 64-character SHA-256 checksum snapshot IDs (`CG-<ISSUE>-<HASH>`) and downloadable `.md` dossiers verified against stored `@forge/kvs` snapshots *(provides change traceability checksums; does not constitute asymmetric cryptographic signatures or legal certification)*.
 4. **Teamwork Graph (`requestTeamworkGraph()`):** Queries live Atlassian Teamwork Graph (`atlassianUserAssignedJiraWorkItems`) with safe non-blocking fallback.
 5. **Atlassian Rovo MCP (`rovo:mcp`):** Exposes 3 deterministic tools over Atlassian's Forge MCP gateway (`https://mcp.atlassian.com/forge/4b7e795d-fc46-4b11-bef2-c2d2f9db4754`):
    - `analyze-release-blast-radius` (`GET`)
    - `check-confluence-spec-drift` (`GET`)
-   - `generate-audit-dossier` (`CREATE`)
+   - `generate-audit-dossier` (`CREATE`) — saves dossier snapshot in Forge KVS & returns SHA-256 checksum.
 
 ---
 
@@ -49,7 +49,7 @@ In fintech, payments, and regulated engineering, marking a Jira ticket "Done" do
 - [`src/mcpHandlers.js`](src/mcpHandlers.js) — `rovo:mcp` action handlers.
 - [`src/resolvers.js`](src/resolvers.js) — 2-hop Jira REST v3 + Confluence v2 + Forge KVS resolvers + **Fintech Sandbox Mode** (`PAY-1042`, `PAY-1039`, `PAY-1031`).
 - [`static/contextgate-ui/`](static/contextgate-ui/) — React + Vite Forge Custom UI command center.
-- [`tests/engine.test.js`](tests/engine.test.js) — Unit tests (`node --test`, 14/14 passing).
+- [`tests/engine.test.js`](tests/engine.test.js) — Unit tests (`node --test`, 18/18 passing).
 
 ---
 
@@ -65,15 +65,29 @@ In fintech, payments, and regulated engineering, marking a Jira ticket "Done" do
 
 ---
 
-## Judge Testing Guide
+## Try It in 2 Minutes (Judge Quick-Start)
 
-1. **Install ContextGate** onto a Jira + Confluence Cloud site using the live **[Production Distribution Link](https://developer.atlassian.com/console/install/4b7e795d-fc46-4b11-bef2-c2d2f9db4754?signature=AYABeDnmryhiSshs4h7nLsJoHvoAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBnTLskDgFv2iW6aAO2uJPdgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDBxGJnAjGL0%2FMq7H6AIBEIA7TirJPlLa%2Fyx6aksmIAs4zUGMjkoV4jphSAats9AKHUZMaOVIT1KLcPqQkADAUGwceRtsjJj6QZAE3FYAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEZ3ufgAIyOca4ssCSYVWMJAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMUHYYHbUX1TRQ437UAgEQgDtBSUis0Jyf5SF%2Fr%2F94javp8KVY9dXQz%2Be8RRMW0M%2FQ6pfX9iZGEJxxRSN2uGhFcqJadTcuOdafseU4gwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAdxmxLnfOgMUDNQaXXI8w8kAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyMoEl1vGTS6t%2BoFdQCARCAOzPbsIoXT1UypY7F4mj8645d0RVvWcRtAdPAPbaQDhRINXko1cWK4rUy3q8Eh0z3XIdWh7wliKR87p3%2FAgAAAAAMAAAQAAAAAAAAAAAAAAAAAAEOPl968Wq1awQCES9exhT%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADIiTSljjHHDD2Jp%2BObXoR18dW9sx6jfFL2dTLCygIrZ3l8ZwNpWJGGZzOA%2FWsE%2Bj%2F6dUcMltkYhItExhJzMePvbs1c%3D&product=confluence&product=jira)**.
-2. Open any Jira project → click **ContextGate** in the project navigation (or open any Jira issue → **ContextGate Release Check** panel).
-3. Test directly on your live Jira & Confluence issues, **or** click **Load Fintech Sandbox** in the header to evaluate a multi-project SEPA Instant payment scenario:
-   - **`PAY-1042`** (`63/100 · BLOCKED — DO NOT SHIP`): Open blocker `SEC-318`, 7 impacted downstream items across 5 cross-project dependencies, `ADR-047 v6` `SPEC_DRIFT_DETECTED`.
-   - **`PAY-1039`** (`92/100 · READY TO SHIP` / conditional review): Clean dependency footprint.
-   - **`PAY-1031`** (`100/100 · READY TO SHIP`): All gates satisfied.
-4. Click **Generate Audit Dossier** to sign and persist a tamper-evident SHA-256 snapshot in `@forge/kvs`, run **Verify SHA-256**, and copy or download the `.md` report.
+1. **Install ContextGate** onto any Jira + Confluence Cloud test site via the **[Production Distribution Link](https://developer.atlassian.com/console/install/4b7e795d-fc46-4b11-bef2-c2d2f9db4754?signature=AYABeDnmryhiSshs4h7nLsJoHvoAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBnTLskDgFv2iW6aAO2uJPdgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDBxGJnAjGL0%2FMq7H6AIBEIA7TirJPlLa%2Fyx6aksmIAs4zUGMjkoV4jphSAats9AKHUZMaOVIT1KLcPqQkADAUGwceRtsjJj6QZAE3FYAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEZ3ufgAIyOca4ssCSYVWMJAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMUHYYHbUX1TRQ437UAgEQgDtBSUis0Jyf5SF%2Fr%2F94javp8KVY9dXQz%2Be8RRMW0M%2FQ6pfX9iZGEJxxRSN2uGhFcqJadTcuOdafseU4gwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAdxmxLnfOgMUDNQaXXI8w8kAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyMoEl1vGTS6t%2BoFdQCARCAOzPbsIoXT1UypY7F4mj8645d0RVvWcRtAdPAPbaQDhRINXko1cWK4rUy3q8Eh0z3XIdWh7wliKR87p3%2FAgAAAAAMAAAQAAAAAAAAAAAAAAAAAAEOPl968Wq1awQCES9exhT%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADIiTSljjHHDD2Jp%2BObXoR18dW9sx6jfFL2dTLCygIrZ3l8ZwNpWJGGZzOA%2FWsE%2Bj%2F6dUcMltkYhItExhJzMePvbs1c%3D&product=confluence&product=jira)**.
+2. Open any Jira project → click **ContextGate** in the left navigation (or open any Jira ticket → **ContextGate Release Check** panel).
+3. Test directly on your live Jira & Confluence issues, **or** click **Load Fintech Sandbox** in the top bar.
+
+### What Judges Should Look For (3 Release Outcomes)
+- **`PAY-1042` (`63/100 · BLOCKED — DO NOT SHIP`):** Caught upstream security blocker `SEC-318`, 7 connected downstream items, `ADR-047 v6` Confluence spec drift (`SPEC_DRIFT_DETECTED`), and clickable blast-radius map.
+- **`PAY-1039` (`92/100 · CONDITIONAL HOLD`):** Demonstrates `GATE-G4` — even a high `92/100` score is held when `Merchant Gateway` sign-off (`HIGH`) is still pending.
+- **`PAY-1031` (`100/100 · READY TO SHIP`):** Zero dependencies (`0 HOPS`), aligned Confluence docs, explicit labels (`qa-verified`, `rollback-ready`, `cab-approved`).
+- **Audit Dossier & KVS Trail:** Click **Generate Audit Dossier** → inspect the 6-section dossier modal → verify **SHA-256 checksum** against Forge KVS (`Verify SHA-256`).
+- **Rovo MCP Endpoint (`rovo:mcp`):**
+  1. In Atlassian Admin: **Apps → Sites → Connected apps → ContextGate → Tools → Enable `Expose tools to MCP-compatible apps`**.
+  2. Connect your MCP client via OAuth 2.1 to `https://mcp.atlassian.com/forge/4b7e795d-fc46-4b11-bef2-c2d2f9db4754` and run `analyze-release-blast-radius` for `PAY-1042`:
+  ```json
+  {
+    "tool": "analyze-release-blast-radius",
+    "issueKey": "PAY-1042",
+    "confidenceScore": 63,
+    "releaseGate": { "status": "BLOCKED", "label": "BLOCKED — DO NOT SHIP" },
+    "openBlockers": [{ "key": "SEC-318", "status": "In Review" }]
+  }
+  ```
 
 ---
 
