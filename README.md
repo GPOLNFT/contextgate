@@ -73,7 +73,9 @@ Verified directly inside an Atlassian Cloud site (`contextgate.atlassian.net`, p
 - **Live Rovo MCP Output:** `analyze-release-blast-radius` returned `dataMode: "LIVE"`, `confidenceScore: 76`, `releaseGate.status: "BLOCKED"`, and `teamworkGraphMode: "LIVE"`.
 - **Forge KVS Persistence:** Generated `CG-SAM1-11-004B41094BA2` inside Jira (`✓ SHA-256 VERIFIED INTACT`) and persisted to `@forge/kvs` (`4 KVS SAVED`).
 
-![Live Jira Cloud SAM1 Verification](docs/screenshots/05_live_jira_sam1.png)
+| Live Jira Project Page (`SAM1`, `6 Releases Checked`) | Live Jira Issue Panel (`SAM1-11`, `76/100`) |
+| :---: | :---: |
+| ![Live Jira Cloud SAM1 Verification](docs/screenshots/05_live_jira_sam1.png) | ![Live Jira Cloud SAM1-11 Issue Panel](docs/screenshots/06_live_jira_issue_panel.png) |
 
 ---
 
